@@ -108,6 +108,8 @@ private func escaped(_ path: String) -> String {
 }
 
 extension GitHubClient {
+    static func escape(_ path: String) -> String { escaped(path) }
+
     /// Asks GitHub to send its own rendering next to the Markdown source.
     static let rendered = "application/vnd.github.full+json"
     private static let raw = "application/vnd.github.raw+json"
