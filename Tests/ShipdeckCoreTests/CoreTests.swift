@@ -320,3 +320,62 @@ final class DeviceFlowTests: XCTestCase {
         do { _ = try await DeviceFlow(clientID: "id", transport: hub).wait(for: code); XCTFail("Should have failed") } catch { XCTAssertEqual(error as? DeviceFlow.Failure, .denied) }
     }
 }
+
+final class ReleaseNotesTests: XCTestCase {
+    private let log = """
+    # What's new
+    Notes for whoever edits this file.
+
+    ## 1.10.0 - Unreleased
+    Coming.
+
+    ## 1.9.0 - 2027-02-01
+
+    Two things
+    got better.
+
+    ### New
+    - **Tabs.** Open two repositories
+      side by side.
+    - Second
+    ### Fixed
+    - A crash
+
+    ## 1.0.0 - 2027-01-01
+    First.
+    """
+
+    func testReadsVersionsGroupsAndLongPoints() {
+        let all = ReleaseNotes.parse(log)
+        XCTAssertEqual(all.map(\.version), ["1.10.0", "1.9.0", "1.0.0"])
+        XCTAssertNil(all[0].date)
+        XCTAssertEqual(all[1].date, "2027-02-01")
+        XCTAssertEqual(all[1].summary, "Two things got better.")
+        XCTAssertEqual(all[1].groups.map(\.title), ["New", "Fixed"])
+        XCTAssertEqual(all[1].groups[0].points, ["**Tabs.** Open two repositories side by side.", "Second"])
+    }
+
+    func testShowsEveryVersionThatWasSkipped() {
+        let all = ReleaseNotes.parse(log)
+        XCTAssertEqual(ReleaseNotes.between("1.0.0", and: "1.10.0", in: all).map(\.version), ["1.10.0", "1.9.0"])
+        XCTAssertEqual(ReleaseNotes.between("1.0.0", and: "1.9.0", in: all).map(\.version), ["1.9.0"])
+        XCTAssertTrue(ReleaseNotes.between("1.10.0", and: "1.10.0", in: all).isEmpty)
+    }
+
+    func testComparesByNumber() {
+        XCTAssertTrue(ReleaseNotes.isNewer("1.10.0", than: "1.9.9"))
+        XCTAssertFalse(ReleaseNotes.isNewer("1.0", than: "1.0.0"))
+        XCTAssertFalse(ReleaseNotes.isNewer("1.0.0-rc1", than: "1.0.0"))
+    }
+
+    /// The real file has to stay readable for the app.
+    func testTheRealChangeLogReads() throws {
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("CHANGELOG.md")
+        let all = ReleaseNotes.parse(try String(contentsOf: file, encoding: .utf8))
+        XCTAssertFalse(all.isEmpty)
+        for release in all {
+            XCTAssertFalse(release.summary.isEmpty, release.version)
+            XCTAssertTrue(release.groups.allSatisfy { ["New", "Improved", "Fixed"].contains($0.title) }, release.version)
+        }
+    }
+}

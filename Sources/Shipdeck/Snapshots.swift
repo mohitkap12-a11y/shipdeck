@@ -68,6 +68,21 @@ final class Snapshots {
             store.confirmation = nil
             await pause(0.8)
 
+            if let next = Updates.releases.first { store.updates.ready = next }
+            await pause(0.6)
+            await take("update-\(look)", window)
+            store.updates.check()
+            await pause(1.2)
+            await take("update-ready-\(look)", window)
+            store.updates.sheet = nil
+            store.updates.ready = nil
+            await pause(0.8)
+            store.updates.showWhatsNew()
+            await pause(1.2)
+            await take("whats-new-\(look)", window)
+            store.updates.sheet = nil
+            await pause(0.8)
+
             store.isAddingAccount = true
             await pause(1.2)
             await take("add-account-\(look)", window)

@@ -6,3 +6,5 @@ shots/
 .swiftpm/
 .taste-skill/
 node_modules/
+dist/
+_site/

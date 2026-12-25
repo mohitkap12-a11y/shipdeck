@@ -37,6 +37,9 @@ struct MenuPanel: View {
                 }
             }
             line
+            if let version = store.updates.ready?.version ?? store.updates.found {
+                command("Update to Shipdeck \(version)…", "") { show(); store.updates.check() }
+            }
             command("Open Shipdeck", "⌘O") { show() }.keyboardShortcut("o")
             command("Settings…", "⌘,") { dismiss(); NSApp.activate(); openSettings() }.keyboardShortcut(",")
             command("Quit", "⌘Q") { NSApp.terminate(nil) }.keyboardShortcut("q")
@@ -138,6 +141,7 @@ struct SettingsView: View {
 }
 
 private struct GeneralSettings: View {
+    @Environment(DeckStore.self) private var store
     @AppStorage("appearance") private var appearance = "system"
     @AppStorage("menuBar") private var menuBar = true
     @AppStorage("mergeMethod") private var mergeMethod = MergeMethod.squash.rawValue
@@ -160,9 +164,27 @@ private struct GeneralSettings: View {
                 } catch { problem = "macOS would not change this. Look in System Settings, General, Login Items." }
             }
             if let problem { Text(problem).foregroundStyle(.red) }
+            updates
         }
         .formStyle(.grouped)
         .onChange(of: appearance) { AppInfo.applyAppearance() }
+    }
+
+    @ViewBuilder private var updates: some View {
+        let updates = store.updates
+        Section {
+            if Updates.isSupported {
+                Toggle("Look for updates once a day", isOn: Binding { updates.checksByItself } set: { updates.setChecks($0) })
+                Toggle("Download them in the background", isOn: Binding { updates.downloadsByItself } set: { updates.setDownloads($0) }).disabled(!updates.checksByItself)
+            }
+            LabeledContent("Shipdeck \(Updates.version)") {
+                if Updates.isSupported {
+                    Button(updates.ready == nil ? "Check Now" : "Update…") { updates.check() }.disabled(!updates.canCheck && updates.ready == nil)
+                } else {
+                    Text("This build does not update itself").foregroundStyle(.secondary)
+                }
+            }
+        } header: { Text("Updates") }
     }
 }
 

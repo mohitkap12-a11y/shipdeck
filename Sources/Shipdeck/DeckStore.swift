@@ -63,6 +63,7 @@ final class DeckStore {
     var showsAllInsights = false
     var showsLive = false
     var filter = ""
+    let updates = Updates()
     var isAddingAccount = false
     var confirmation: Confirmation?
     var failure: Failure?

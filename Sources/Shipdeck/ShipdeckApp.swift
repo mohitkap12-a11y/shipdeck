@@ -44,6 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.store.rerunFailed(run)
         }
         store.start()
+        store.updates.start()
     }
 
     /// Closing the window leaves the menu bar icon at work. Without the icon, there is nothing left to keep running for.
@@ -73,8 +74,13 @@ enum AppInfo {
 
 struct DeckCommands: Commands {
     let store: DeckStore
+    @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
+        CommandGroup(after: .appInfo) {
+            Button("Check for Updates…") { openWindow(id: "main"); store.updates.check() }.disabled(!store.updates.canCheck && store.updates.ready == nil)
+            Button("What’s New in Shipdeck") { openWindow(id: "main"); store.updates.showWhatsNew() }.disabled(Updates.releases.isEmpty)
+        }
         CommandGroup(replacing: .newItem) {
             Button("Add Account…") { store.isAddingAccount = true }.keyboardShortcut("n")
         }

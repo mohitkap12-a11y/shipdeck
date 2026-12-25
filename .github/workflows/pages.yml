@@ -1,5 +1,6 @@
 name: Website
 
+# Puts `site` on GitHub Pages, together with the newest release: its disk image, the update feed and the version history.
 on:
   push:
     branches: [main]
@@ -16,34 +17,31 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Until Pages is switched on in the repository settings there is nowhere to deploy to.
-  ready:
-    runs-on: ubuntu-latest
-    outputs:
-      on: ${{ steps.check.outputs.on }}
-    steps:
-      - id: check
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if gh api "repos/$GITHUB_REPOSITORY/pages" --silent 2>/dev/null; then
-            echo "on=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::warning::The website was not deployed. In Settings, Pages, set the source to GitHub Actions, then run this workflow again."
-          fi
-
   deploy:
-    needs: ready
-    if: needs.ready.outputs.on == 'true'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/checkout@v7
+      - name: Add the newest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cp -R site _site
+          # Fails loudly when GitHub does not answer: a website without the feed would cut everyone off from updates.
+          TAG="$(gh release list --exclude-drafts --exclude-pre-releases --limit 50 --json tagName,isLatest --jq '.[] | select(.isLatest) | .tagName')"
+          if [ -z "$TAG" ]; then echo "No release yet"; exit 0; fi
+          VERSION="${TAG#v}"
+          gh release download "$TAG" --dir _site --pattern "Shipdeck-$VERSION.dmg" --pattern appcast.xml
+          test -s "_site/Shipdeck-$VERSION.dmg" && test -s _site/appcast.xml
+          python3 scripts/changelog.py page "$VERSION" > _site/changelog.html
+          printf 'window.SHIPDECK = { download: "Shipdeck-%s.dmg", version: "%s" };\n' "$VERSION" "$VERSION" > _site/config.js
+          echo "Offering Shipdeck $VERSION"
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
         with:
-          path: site
+          path: _site
       - id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

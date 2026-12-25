@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""Turns CHANGELOG.md into everything that shows it.
+
+  changelog.py latest                               the newest version in the file
+  changelog.py check 1.0.0                          fails unless 1.0.0 has a date and notes
+  changelog.py notes 1.0.0                          its notes, in Markdown
+  changelog.py appcast 1.0.0 BUILD URL LENGTH SIG   the feed the updater reads
+  changelog.py page 1.0.0                           the website's version history, up to 1.0.0
+"""
+import html
+import re
+import sys
+from datetime import date, datetime, timezone
+from pathlib import Path
+
+FILE = Path(__file__).resolve().parent.parent / "CHANGELOG.md"
+SITE = "https://mohitkap12-a11y.github.io/shipdeck"
+
+
+def releases():
+    parts = re.split(r"^## (\d+\.\d+\.\d+)(?: - (.+))?$", FILE.read_text(encoding="utf-8"), flags=re.M)
+    return [(parts[i], (parts[i + 1] or "").strip(), parts[i + 2].strip()) for i in range(1, len(parts), 3)]
+
+
+def find(version):
+    base = version.split("-")[0]
+    for release in releases():
+        if release[0] == base:
+            return release
+    sys.exit(f"error: CHANGELOG.md has no '## {base}' heading")
+
+
+def number(version):
+    return [int(n) for n in version.split("-")[0].split(".")]
+
+
+def check(version):
+    _, day, notes = find(version)
+    if not re.fullmatch(r"\d{4}-\d\d-\d\d", day):
+        sys.exit(f"error: write the release date in CHANGELOG.md: '## {version} - {date.today()}'")
+    if not notes or "### " not in notes:
+        sys.exit(f"error: {version} has no notes in CHANGELOG.md")
+    if "]]>" in notes:
+        sys.exit("error: the notes contain ']]>', which would cut the update feed short")
+
+
+def appcast(version, build, url, length, signature):
+    notes = find(version)[2]
+    now = datetime.now(timezone.utc).strftime("%a, %d %b %Y %H:%M:%S +0000")
+    e = html.escape
+    return f"""<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+  <channel>
+    <title>Shipdeck</title>
+    <item>
+      <title>Shipdeck {e(version)}</title>
+      <pubDate>{now}</pubDate>
+      <sparkle:version>{e(build)}</sparkle:version>
+      <sparkle:shortVersionString>{e(version)}</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+      <description sparkle:format="markdown"><![CDATA[{notes}]]></description>
+      <sparkle:fullReleaseNotesLink>{SITE}/changelog.html</sparkle:fullReleaseNotesLink>
+      <enclosure url="{e(url)}" length="{int(length)}" type="application/octet-stream" sparkle:edSignature="{e(signature)}"/>
+    </item>
+  </channel>
+</rss>
+"""
+
+
+def inline(text):
+    text = html.escape(text, quote=False)
+    text = re.sub(r"`([^`]+)`", r"<code>\1</code>", text)
+    text = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", text)
+    return re.sub(r"\[([^\]]+)\]\((https://[^)\s]+)\)", r'<a href="\2">\1</a>', text)
+
+
+def body(notes):
+    out, items, words = [], [], []
+
+    def flush():
+        if words:
+            out.append(f"<p>{inline(' '.join(words))}</p>")
+            words.clear()
+        if items:
+            out.append("<ul>" + "".join(f"<li>{inline(i)}</li>" for i in items) + "</ul>")
+            items.clear()
+
+    for line in map(str.strip, notes.splitlines()):
+        if line.startswith("### "):
+            flush()
+            out.append(f"<h3>{html.escape(line[4:])}</h3>")
+        elif line.startswith("- "):
+            items.append(line[2:])
+        elif line and items:
+            items[-1] += " " + line
+        elif line:
+            words.append(line)
+    flush()
+    return "\n".join(out)
+
+
+def page(newest):
+    rows = []
+    for version, day, notes in releases():
+        if number(version) > number(newest):
+            continue
+        shown = datetime.strptime(day, "%Y-%m-%d").strftime("%-d %B %Y") if re.fullmatch(r"\d{4}-\d\d-\d\d", day) else ""
+        rows.append(f'<article id="v{version}"><header><h2>{version}</h2><time datetime="{day}">{shown}</time></header><div>{body(notes)}</div></article>')
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What’s new in Shipdeck</title>
+<meta name="description" content="Every version of Shipdeck and what changed in it.">
+<meta name="theme-color" content="#0b1826">
+<link rel="canonical" href="{SITE}/changelog.html">
+<link rel="icon" type="image/png" href="img/icon-64.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="log">
+<header class="nav solid"><div class="wrap">
+  <a class="brand" href="./"><img src="img/icon-64.png" width="32" height="32" alt="">Shipdeck</a>
+  <nav aria-label="Main"><a href="./#live">Live view</a><a href="./#get">Download</a></nav>
+</div></header>
+<main><div class="wrap">
+<h1>What’s new in Shipdeck</h1>
+{chr(10).join(rows)}
+</div></main>
+<footer><div class="wrap"><p>© 2026 Mohit Kapoor. Shipdeck is not affiliated with GitHub. GitHub is a trademark of GitHub, Inc.</p></div></footer>
+</body>
+</html>
+"""
+
+
+if __name__ == "__main__":
+    what, *rest = sys.argv[1:] or [""]
+    if what == "latest":
+        print(releases()[0][0])
+    elif what == "check":
+        check(*rest)
+    elif what == "notes":
+        print(find(*rest)[2])
+    elif what == "appcast":
+        print(appcast(*rest), end="")
+    elif what == "page":
+        print(page(*rest), end="")
+    else:
+        sys.exit(__doc__)

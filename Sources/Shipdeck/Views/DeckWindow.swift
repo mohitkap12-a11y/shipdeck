@@ -10,6 +10,7 @@ struct DeckWindow: View {
 
     var body: some View {
         @Bindable var store = store
+        @Bindable var updates = store.updates
         Group {
             if store.accounts.isEmpty {
                 Welcome()
@@ -36,10 +37,14 @@ struct DeckWindow: View {
         .background(Theme.canvas)
         .foregroundStyle(Theme.text)
         .font(.system(size: 13))
-        .toolbar { if !store.accounts.isEmpty { DeckToolbar(store: store) } }
+        .toolbar {
+            if !store.accounts.isEmpty { DeckToolbar(store: store) }
+            if updates.ready != nil || updates.found != nil { ToolbarItem(placement: .primaryAction) { UpdateButton().environment(store) } }
+        }
         .toolbarBackground(Theme.muted, for: .windowToolbar)
         .toolbarBackground(.visible, for: .windowToolbar)
         .sheet(isPresented: $store.isAddingAccount) { AddAccountSheet() }
+        .sheet(item: $updates.sheet) { ReleaseSheet(sheet: $0) }
         .sheet(item: $store.confirmation) { ConfirmSheet(ask: $0) }
         .onReceive(NotificationCenter.default.publisher(for: .focusFilter)) { _ in filterFocused = true }
         .background(WindowWatcher { store.isWindowVisible = $0 })

@@ -10,8 +10,11 @@ var targets: [Target] = [
     .target(name: "ShipdeckCore"),
     .testTarget(name: "ShipdeckCoreTests", dependencies: ["ShipdeckCore"]),
 ]
+var packages: [Package.Dependency] = []
 if !coreOnly {
-    targets.append(.executableTarget(name: "Shipdeck", dependencies: ["ShipdeckCore"]))
+    // The only third-party code in the app: in-app updates.
+    packages.append(.package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.9.6"))
+    targets.append(.executableTarget(name: "Shipdeck", dependencies: ["ShipdeckCore", .product(name: "Sparkle", package: "Sparkle")]))
 }
 
-let package = Package(name: "Shipdeck", platforms: [.macOS(.v14)], targets: targets)
+let package = Package(name: "Shipdeck", platforms: [.macOS(.v14)], dependencies: packages, targets: targets)
