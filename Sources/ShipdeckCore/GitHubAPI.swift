@@ -29,7 +29,8 @@ struct RepoDTO: Decodable, Sendable {
 }
 
 struct PullDTO: Decodable, Sendable {
-    struct Ref: Decodable, Sendable { var ref: String; var sha: String }
+    struct Ref: Decodable, Sendable { struct R: Decodable, Sendable { var fullName: String? }; var ref: String; var sha: String; var repo: R? }
+    struct Team: Decodable, Sendable { var name: String? }
     struct AutoMerge: Decodable, Sendable { var mergeMethod: String? }
     var number: Int
     var nodeId: String
@@ -51,6 +52,11 @@ struct PullDTO: Decodable, Sendable {
     var mergeable: Bool?
     var mergeableState: String?
     var autoMerge: AutoMerge?
+    var bodyHtml: String?
+    var labels: [LabelDTO]?
+    var assignees: [UserDTO]?
+    var requestedReviewers: [UserDTO]?
+    var requestedTeams: [Team]?
 
     func model(_ repo: Repo) -> PullRequest {
         let s: PullState = mergedAt != nil ? .merged : state == "closed" ? .closed : draft == true ? .draft : .open
@@ -62,10 +68,16 @@ struct PullDTO: Decodable, Sendable {
     }
 
     var detail: PullDetail {
-        PullDetail(
+        var d = PullDetail(
             additions: additions ?? 0, deletions: deletions ?? 0, changedFiles: changedFiles ?? 0,
             mergeable: mergeable, mergeableState: mergeableState, autoMerge: autoMerge != nil
         )
+        d.html = bodyHtml
+        d.labels = (labels ?? []).map(\.model)
+        d.assignees = (assignees ?? []).map(\.login)
+        d.requested = (requestedReviewers ?? []).map(\.login) + (requestedTeams ?? []).compactMap(\.name)
+        d.headRepo = head.repo?.fullName
+        return d
     }
 }
 
@@ -124,12 +136,14 @@ struct JobDTO: Decodable, Sendable {
 struct CheckRunsDTO: Decodable, Sendable {
     struct Item: Decodable, Sendable {
         struct App: Decodable, Sendable { var slug: String?; var name: String? }
+        struct Output: Decodable, Sendable { var title: String?; var summary: String?; var text: String? }
         var id: Int
         var name: String
         var status: String?
         var conclusion: String?
         var htmlUrl: URL?
         var app: App?
+        var output: Output?
     }
     var checkRuns: [Item]
 }
@@ -150,13 +164,24 @@ struct TimelineDTO: Decodable, Sendable {
     var submittedAt: Date?
     var commitId: String?
 
+    var reactions: ReactionsDTO?
+    var label: Named?
+    var assignee: Person?
+    var requestedReviewer: Person?
+    var requestedTeam: Named?
+    var rename: Rename?
+    var source: Source?
+
     struct CommitDate: Decodable, Sendable { var date: Date? }
+    struct Named: Decodable, Sendable { var name: String? }
+    struct Rename: Decodable, Sendable { var to: String? }
+    struct Source: Decodable, Sendable { struct Place: Decodable, Sendable { var number: Int?; var title: String?; var htmlUrl: URL? }; var issue: Place? }
 
     func model(index: Int, commitAuthor: String) -> TimelineItem? {
         let who = actor?.login ?? user?.login ?? author?.login ?? author?.name ?? "Someone"
         func item(_ kind: TimelineItem.Kind, _ date: Date?, by name: String? = nil, text: String? = nil, sha: String? = nil) -> TimelineItem? {
             guard let date else { return nil }
-            return TimelineItem(id: "\(event ?? "")-\(id.map(String.init) ?? sha ?? String(index))", kind: kind, actor: name ?? Agent.detect(login: who, branch: "")?.name ?? who, date: date, text: text, sha: sha)
+            return TimelineItem(id: "\(event ?? "")-\(id.map(String.init) ?? sha ?? String(index))", kind: kind, actor: name ?? Agent.detect(login: who, branch: "")?.name ?? who, date: date, text: text, sha: sha, login: name == nil ? who : nil, commentID: ["commented", "reviewed"].contains(event) ? id : nil, reactions: reactions?.model)
         }
         let words = body?.trimmingCharacters(in: .whitespacesAndNewlines)
         let text = words?.isEmpty == false ? words : nil
@@ -170,13 +195,25 @@ struct TimelineDTO: Decodable, Sendable {
             switch state?.lowercased() {
             case "approved": return item(.approved, submittedAt, text: text)
             case "changes_requested": return item(.changesRequested, submittedAt, text: text)
-            default: return text == nil ? nil : item(.reviewed, submittedAt, text: text)
+            default: return item(.reviewed, submittedAt, text: text)
             }
         case "merged": return item(.merged, createdAt)
         case "closed": return item(.closed, createdAt)
         case "reopened": return item(.reopened, createdAt)
         case "ready_for_review": return item(.ready, createdAt)
         case "head_ref_force_pushed": return item(.forcePush, createdAt)
+        case "convert_to_draft": return item(.draft, createdAt)
+        case "labeled": return item(.labeled, createdAt, text: label?.name)
+        case "unlabeled": return item(.unlabeled, createdAt, text: label?.name)
+        case "assigned": return item(.assigned, createdAt, text: assignee?.login)
+        case "unassigned": return item(.unassigned, createdAt, text: assignee?.login)
+        case "review_requested": return item(.reviewRequested, createdAt, text: requestedReviewer?.login ?? requestedTeam?.name)
+        case "renamed": return item(.renamed, createdAt, text: rename?.to)
+        case "cross-referenced": return source?.issue?.number.flatMap { n in item(.mentioned, createdAt, text: "#\(n) \(source?.issue?.title ?? "")", sha: source?.issue?.htmlUrl?.absoluteString) }
+        case "head_ref_deleted": return item(.branchDeleted, createdAt)
+        case "head_ref_restored": return item(.branchRestored, createdAt)
+        case "review_dismissed": return item(.dismissed, createdAt)
+        case "auto_merge_enabled", "auto_squash_enabled", "auto_rebase_enabled": return item(.autoMerge, createdAt)
         default: return nil
         }
     }
@@ -219,7 +256,7 @@ extension GitHubClient {
     }
 
     public func pull(_ repo: Repo, _ number: Int) async throws -> (PullRequest, PullDetail) {
-        let p = try await get("\(repo.path)/pulls/\(number)", as: PullDTO.self).value
+        let p = try await get("\(repo.path)/pulls/\(number)", accept: Self.rendered, as: PullDTO.self).value
         return (p.model(repo), p.detail)
     }
 
@@ -241,18 +278,47 @@ extension GitHubClient {
     public func externalChecks(_ repo: Repo, sha: String) async throws -> [ExternalCheck] {
         try await get("\(repo.path)/commits/\(sha)/check-runs", query: ["per_page": "100", "filter": "latest"], as: CheckRunsDTO.self).value.checkRuns
             .filter { $0.app?.slug != "github-actions" }
-            .map { ExternalCheck(id: $0.id, name: $0.name, app: $0.app?.name ?? "", state: CheckState(status: $0.status, conclusion: $0.conclusion), webURL: $0.htmlUrl) }
+            .map { ExternalCheck(id: $0.id, name: $0.name, app: $0.app?.name ?? "", state: CheckState(status: $0.status, conclusion: $0.conclusion), webURL: $0.htmlUrl, title: $0.output?.title, summary: [$0.output?.summary, $0.output?.text].compactMap { $0 }.joined(separator: "\n\n")) }
     }
 
-    /// Newest first, ending with the moment the pull request was opened.
-    public func timeline(_ repo: Repo, _ pull: PullRequest) async throws -> [TimelineItem] {
-        let raw = try await get("\(repo.path)/issues/\(pull.number)/timeline", query: ["per_page": "100"], as: [TimelineDTO].self).value
-        let agent = Agent.detect(login: pull.authorLogin, branch: pull.branch)?.name
-        var items = raw.enumerated().compactMap { i, e in e.model(index: i, commitAuthor: agent ?? e.author?.name ?? pull.authorLogin) }
+    /// Everything that happened on a pull request or issue, oldest first, with GitHub's own rendering of what people wrote.
+    public func conversation(_ repo: Repo, _ number: Int, isPull: Bool, commitAuthor: String) async throws -> Conversation {
+        let base = "\(repo.path)/issues/\(number)"
+        var raw: [TimelineDTO] = []
+        for page in 1...4 {
+            let part = try await get("\(base)/timeline", query: ["per_page": "100", "page": String(page)], as: [TimelineDTO].self).value
+            raw += part
+            if part.count < 100 { break }
+        }
+        struct Words: Decodable, Sendable { var id: Int; var bodyHtml: String?; var user: UserDTO?; var state: String? }
+        // The timeline has only the Markdown source. These two have the rendering.
+        async let comments = try? get("\(base)/comments", query: ["per_page": "100"], accept: Self.rendered, as: [Words].self).value
+        async let reviews = isPull ? try? get("\(repo.path)/pulls/\(number)/reviews", query: ["per_page": "100"], accept: Self.rendered, as: [Words].self).value : nil
+        let (c, r) = await (comments ?? [], reviews ?? [])
+        let html = Dictionary((c + r).map { ($0.id, $0.bodyHtml ?? "") }, uniquingKeysWith: { a, _ in a })
+
+        let author = Agent.detect(login: commitAuthor, branch: "")?.name ?? commitAuthor
+        var items = raw.enumerated().compactMap { i, e -> TimelineItem? in
+            var item = e.model(index: i, commitAuthor: author)
+            if let id = item?.commentID, let done = html[id], !done.isEmpty { item?.html = done }
+            return item
+        }
         // A merge also reports "closed" in the same second. One line is enough.
         if items.contains(where: { $0.kind == .merged }) { items.removeAll { $0.kind == .closed } }
-        items.append(TimelineItem(id: "opened", kind: .opened, actor: pull.author, date: pull.createdAt))
-        return items.sorted { $0.date > $1.date }
+
+        // The last verdict of each person counts. A plain comment does not replace an approval.
+        var verdicts: [String: Reviewer.State] = [:], order: [String] = []
+        for review in r {
+            guard let login = review.user?.login else { continue }
+            if !order.contains(login) { order.append(login) }
+            switch review.state {
+            case "APPROVED": verdicts[login] = .approved
+            case "CHANGES_REQUESTED": verdicts[login] = .changesRequested
+            case "DISMISSED": verdicts[login] = .commented
+            default: verdicts[login] = verdicts[login] ?? .commented
+            }
+        }
+        return Conversation(items: items.sorted { $0.date < $1.date }, reviewers: order.map { Reviewer(login: $0, state: verdicts[$0] ?? .commented) })
     }
 
     /// The last lines before the error in a job's log.

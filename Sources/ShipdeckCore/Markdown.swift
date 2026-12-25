@@ -2,6 +2,9 @@ import Foundation
 
 /// GitHub comments, taken apart into blocks that the app draws natively.
 ///
+/// `HTMLReader` makes these from GitHub's own rendering. This reader works from the Markdown source, for text that GitHub
+/// has not rendered yet: the preview of what you are writing, and a comment in the moment after it was sent.
+///
 /// Covers what people and bots write in pull requests: headings, lists, tasks, quotes, code, tables and folded
 /// `<details>`, plus the bits of HTML that GitHub allows. Unknown HTML tags stay as text, so `Array<Int>` survives.
 /// Text inside a block is still Markdown (bold, code, links), ready for `AttributedString`.
@@ -10,16 +13,24 @@ public indirect enum MarkdownBlock: Hashable, Sendable {
         public enum Marker: Hashable, Sendable { case bullet, number(Int), task(done: Bool) }
         public var marker: Marker
         public var depth: Int
-        public var text: String
+        public var text: Rich
+
+        public init(marker: Marker, depth: Int, text: Rich) {
+            self.marker = marker
+            self.depth = depth
+            self.text = text
+        }
     }
 
-    case heading(Int, String)
-    case paragraph(String)
+    case heading(Int, Rich)
+    case paragraph(Rich)
     case list([Item])
-    case code(String)
+    case code(Rich)
     case quote([MarkdownBlock])
-    case table(header: [String], rows: [[String]])
-    case details(summary: String, [MarkdownBlock])
+    /// The header is empty when the table has none.
+    case table(header: [Rich], rows: [[Rich]])
+    case details(summary: Rich, [MarkdownBlock])
+    case pictures([Picture])
     case rule
 }
 
@@ -34,19 +45,26 @@ public enum Markdown {
     /// Removes comments and puts every block-level HTML tag on a line of its own. Code fences are left alone.
     private static func prepare(_ source: String) -> [String] {
         let text = source.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
-        var out: [String] = [], prose: [String] = [], fence: String?
+        var out: [String] = [], prose: [String] = [], tables: [String] = [], fence: String?
 
         func flush() {
             guard !prose.isEmpty else { return }
             var t = prose.joined(separator: "\n")
             prose = []
             t = t.replacing(#/<!--[\s\S]*?-->/#, with: "")
+            // An HTML table goes to the HTML reader in one piece.
+            t = t.replacing(#/(?i)<table\b[\s\S]*?</table>/#) { tables.append(String($0.0)); return "\n\n\u{1}\(tables.count - 1)\n\n" }
+            // Definitions such as "[name]: address" are never shown.
+            t = t.replacing(#/(?m)^ {0,3}\[[^\]\n]+\]:\s*\S.*$/#, with: "")
             t = t.replacing(#/(?i)<summary\b[^>]*>([\s\S]*?)</summary>/#) { "\n<summary>" + $0.1.replacing(#/\s+/#, with: " ") + "</summary>\n" }
             t = t.replacing(#/(?i)<details\b[^>]*>/#, with: "\n<details>\n").replacing(#/(?i)</details>/#, with: "\n</details>\n")
             t = t.replacing(#/(?i)<h([1-6])\b[^>]*>([\s\S]*?)</h[1-6]>/#) { "\n" + String(repeating: "#", count: Int($0.1) ?? 3) + " " + $0.2.replacing(#/\s+/#, with: " ") + "\n" }
             t = t.replacing(#/(?i)<hr\s*/?>/#, with: "\n\n---\n\n").replacing(#/(?i)<li\b[^>]*>\s*/#, with: "\n- ")
             t = t.replacing(#/(?i)</?(?:p|div|ul|ol|table|thead|tbody|center|picture)\b[^>]*>/#, with: "\n").replacing(#/(?i)</(?:li|tr)>/#, with: "\n")
-            out += t.components(separatedBy: "\n")
+            out += t.components(separatedBy: "\n").map { line in
+                guard line.hasPrefix("\u{1}"), let i = Int(line.dropFirst()), tables.indices.contains(i) else { return line }
+                return "\u{1}" + tables[i]
+            }
         }
 
         for line in text.components(separatedBy: "\n") {
@@ -73,14 +91,18 @@ public enum Markdown {
 
         func endParagraph() {
             let text = inline(words.joined(separator: "\n"))
-            if !text.isEmpty { all.append(.paragraph(text)) }
+            if !text.isEmpty { all.append(.paragraph(.markdown(text))) }
             words = []
         }
 
         while let line = lines.first {
             let bare = line.trimmingCharacters(in: .whitespaces)
 
-            if bare == "</details>" {
+            if bare.hasPrefix("\u{1}") {
+                endParagraph()
+                all += HTMLReader.parse(String(bare.dropFirst()))
+                lines.removeFirst()
+            } else if bare == "</details>" {
                 lines.removeFirst()
                 if inDetails { endParagraph(); return all }
             } else if bare == "<details>" {
@@ -93,7 +115,7 @@ public enum Markdown {
                     lines.removeFirst()
                 }
                 let inside = blocks(&lines, inDetails: true)
-                all.append(.details(summary: summary.isEmpty ? "Details" : summary, inside))
+                all.append(.details(summary: .markdown(summary.isEmpty ? "Details" : summary), inside))
             } else if bare.hasPrefix("```") || bare.hasPrefix("~~~") {
                 endParagraph()
                 let mark = String(bare.prefix { $0 == bare.first }), indent = line.prefix { $0 == " " }.count
@@ -105,13 +127,13 @@ public enum Markdown {
                     if end.hasPrefix(mark), end.allSatisfy({ $0 == mark.first }) { break }
                     code.append(String(next.dropFirst(min(indent, next.prefix { $0 == " " }.count))))
                 }
-                all.append(.code(code.joined(separator: "\n")))
+                all.append(.code(.spans([Span(code.joined(separator: "\n"))])))
             } else if bare.isEmpty {
                 endParagraph()
                 lines.removeFirst()
             } else if let match = bare.wholeMatch(of: #/([#]{1,6})\s+(.*?)\s*[#]*/#) {
                 endParagraph()
-                all.append(.heading(match.1.count, inline(String(match.2))))
+                all.append(.heading(match.1.count, .markdown(inline(String(match.2)))))
                 lines.removeFirst()
             } else if bare.wholeMatch(of: #/(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,}/#) != nil {
                 endParagraph()
@@ -152,13 +174,13 @@ public enum Markdown {
     }
 
     private static func list(_ lines: inout ArraySlice<String>) -> MarkdownBlock {
-        var items: [MarkdownBlock.Item] = [], levels: [Int] = []
+        var items: [(marker: MarkdownBlock.Item.Marker, depth: Int, text: String)] = [], levels: [Int] = []
         while let line = lines.first {
             let bare = line.trimmingCharacters(in: .whitespaces)
             if let next = item(line) {
                 while let last = levels.last, next.indent < last { levels.removeLast() }
                 if levels.isEmpty || next.indent > (levels.last ?? 0) + 1 { levels.append(next.indent) }
-                items.append(.init(marker: next.marker, depth: max(0, levels.count - 1), text: next.text))
+                items.append((next.marker, max(0, levels.count - 1), next.text))
             } else if bare.isEmpty {
                 // A blank line inside a list only ends it when no item or indented text follows.
                 guard let after = lines.dropFirst().first(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }), item(after) != nil else { break }
@@ -169,7 +191,7 @@ public enum Markdown {
             }
             lines.removeFirst()
         }
-        return .list(items.map { .init(marker: $0.marker, depth: $0.depth, text: inline($0.text)) })
+        return .list(items.map { .init(marker: $0.marker, depth: $0.depth, text: .markdown(inline($0.text))) })
     }
 
     private static func isTable(_ lines: ArraySlice<String>) -> Bool {
@@ -187,7 +209,7 @@ public enum Markdown {
             rows.append(row)
             lines.removeFirst()
         }
-        return .table(header: header, rows: rows)
+        return .table(header: header.map(Rich.markdown), rows: rows.map { $0.map(Rich.markdown) })
     }
 
     private static func cells(_ line: String) -> [String] {
@@ -230,7 +252,7 @@ public enum Markdown {
             let words = match.2.replacing(#/\[([^\]]*)\]\([^)]*\)/#) { String($0.1) }
             return words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "" : "[\(words)](\(match.1))"
         }
-        t = t.replacing(#/(?i)<relative-time\b[^>]*?datetime\s*=\s*["']([^"']+)["'][^>]*>[\s\S]*?</relative-time>/#) { day(String($0.1)) }
+        t = t.replacing(#/(?i)<relative-time\b[^>]*?datetime\s*=\s*["']([^"']+)["'][^>]*>[\s\S]*?</relative-time>/#) { day(String($0.1)) ?? String($0.1) }
         t = t.replacing(#/(?i)<br\s*/?>/#, with: "\n")
         t = t.replacing(#/(?i)<(?:strong|b)>\s*([\s\S]*?)\s*</(?:strong|b)>/#) { $0.1.isEmpty ? "" : "**\($0.1)**" }
         t = t.replacing(#/(?i)<(?:em|i)>\s*([\s\S]*?)\s*</(?:em|i)>/#) { $0.1.isEmpty ? "" : "*\($0.1)*" }
@@ -252,12 +274,12 @@ public enum Markdown {
         return "[\(value("alt") ?? "Image")](\(source))"
     }
 
-    private static func day(_ iso: String) -> String {
+    static func day(_ iso: String) -> String? {
         let reader = ISO8601DateFormatter()
         reader.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         // Six digits after the seconds are more than some systems read.
         let short = iso.replacing(#/\.(\d{3})\d*/#) { ".\($0.1)" }
-        guard let date = reader.date(from: short) ?? { reader.formatOptions = [.withInternetDateTime]; return reader.date(from: short) }() else { return iso }
+        guard let date = reader.date(from: short) ?? { reader.formatOptions = [.withInternetDateTime]; return reader.date(from: short) }() else { return nil }
         let writer = DateFormatter()
         writer.locale = Locale(identifier: "en_GB")
         writer.dateFormat = "d MMM yyyy, HH:mm"

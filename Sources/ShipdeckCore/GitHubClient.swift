@@ -80,10 +80,17 @@ public actor GitHubClient {
         return d
     }()
 
+    /// GraphQL answers use the names as asked, without underscores.
+    static let plainDecoder: JSONDecoder = {
+        let d = JSONDecoder()
+        d.dateDecodingStrategy = decoder.dateDecodingStrategy
+        return d
+    }()
+
     // MARK: Reading
 
-    public func get<T: Decodable & Sendable>(_ path: String, query: [String: String] = [:], as type: T.Type = T.self) async throws -> Fetched<T> {
-        let (data, changed) = try await getData(path, query: query)
+    public func get<T: Decodable & Sendable>(_ path: String, query: [String: String] = [:], accept: String? = nil, as type: T.Type = T.self) async throws -> Fetched<T> {
+        let (data, changed) = try await getData(path, query: query, accept: accept)
         do {
             return Fetched(value: try Self.decoder.decode(T.self, from: data), changed: changed)
         } catch {
@@ -91,9 +98,11 @@ public actor GitHubClient {
         }
     }
 
-    func getData(_ path: String, query: [String: String] = [:]) async throws -> (Data, Bool) {
+    func getData(_ path: String, query: [String: String] = [:], accept: String? = nil) async throws -> (Data, Bool) {
         var request = try makeRequest("GET", path, query: query)
-        let key = request.url!.absoluteString
+        if let accept { request.setValue(accept, forHTTPHeaderField: "Accept") }
+        // The same address has several forms, such as raw and rendered.
+        let key = request.url!.absoluteString + (accept ?? "")
         if let hit = cache[key] { request.setValue(hit.etag, forHTTPHeaderField: "If-None-Match") }
 
         let (data, response) = try await perform(request)
@@ -101,7 +110,7 @@ public actor GitHubClient {
         try check(response, data)
         if let etag = response.value(forHTTPHeaderField: "ETag") {
             if cache.count > 800 { cache.removeAll() }
-            cache[key] = (etag, data)
+            if data.count < 2_000_000 { cache[key] = (etag, data) }
         }
         return (data, true)
     }
@@ -134,7 +143,8 @@ public actor GitHubClient {
         return data
     }
 
-    public func graphQL(_ query: String, variables: [String: JSON]) async throws {
+    @discardableResult
+    public func graphQL(_ query: String, variables: [String: JSON]) async throws -> Data {
         var request = URLRequest(url: URL(string: graphQLURL)!)
         request.httpMethod = "POST"
         request.httpBody = try JSONEncoder().encode(JSON.object(["query": .string(query), "variables": .object(variables)]))
@@ -148,6 +158,13 @@ public actor GitHubClient {
         if let failure = (try? JSONDecoder().decode(Reply.self, from: data))?.errors?.first {
             throw GitHubError.rejected(failure.message)
         }
+        return data
+    }
+
+    /// Reads with GraphQL, for the few things REST does not tell.
+    func ask<T: Decodable & Sendable>(_ query: String, variables: [String: JSON], as type: T.Type = T.self) async throws -> T {
+        struct Reply: Decodable { var data: T }
+        do { return try Self.plainDecoder.decode(Reply.self, from: try await graphQL(query, variables: variables)).data } catch let error as GitHubError { throw error } catch { throw GitHubError.unreadable }
     }
 
     // MARK: Plumbing

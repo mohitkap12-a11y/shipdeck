@@ -31,6 +31,7 @@ jobs:
   app:
     name: Mac app
     needs: core
+    if: "!contains(github.event.head_commit.message, '[core only]')"
     runs-on: macos-15
     timeout-minutes: 30
     permissions:
@@ -64,7 +65,9 @@ jobs:
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" builds
 
       # With a throwaway key: an older copy of this build finds, checks and installs this build.
+      # Slow, and only of interest when the updater changed: Actions, CI, Run workflow.
       - name: Update test
+        if: github.event_name == 'workflow_dispatch'
         env:
           SHOT: ${{ github.workspace }}/shots/after-update.png
         run: |

@@ -121,19 +121,27 @@ final class ModelTests: XCTestCase {
         XCTAssertNil(GitHubDate.parse("yesterday"))
     }
 
-    func testTimelineReadsNewestFirstAndMergesTwinEvents() async throws {
+    func testConversationReadsOldestFirstWithGitHubsRendering() async throws {
         let hub = FakeGitHub()
         hub.on("GET", "/repos/me/demo/issues/2/timeline", .init(body: """
         [{"event":"committed","sha":"aaa111","message":"First\\n\\nMore","author":{"name":"x"},"committer":{"date":"2027-01-15T08:10:00Z"}},
+         {"event":"commented","id":4,"body":"**hi**","user":{"login":"chatgpt-codex-connector[bot]"},"created_at":"2027-01-15T08:15:00Z","reactions":{"url":"x","total_count":2,"+1":2,"eyes":0}},
          {"event":"reviewed","id":5,"state":"approved","body":"","user":{"login":"me"},"submitted_at":"2027-01-15T08:20:00Z"},
-         {"event":"labeled","id":6,"actor":{"login":"me"},"created_at":"2027-01-15T08:21:00Z"},
+         {"event":"labeled","id":6,"label":{"name":"bug"},"actor":{"login":"me"},"created_at":"2027-01-15T08:21:00Z"},
          {"event":"merged","id":7,"actor":{"login":"me"},"created_at":"2027-01-15T08:30:00Z"},
          {"event":"closed","id":8,"actor":{"login":"me"},"created_at":"2027-01-15T08:30:00Z"}]
         """))
-        let items = try await GitHubClient(token: "t", transport: hub).timeline(repo(), pull(2, .merged))
-        XCTAssertEqual(items.map(\.kind), [.merged, .approved, .commit, .opened])
-        XCTAssertEqual(items[2].text, "First")
-        XCTAssertEqual(items[2].actor, "Claude Code")
+        hub.on("GET", "/repos/me/demo/issues/2/comments", .init(body: #"[{"id":4,"body_html":"<p><strong>hi</strong></p>"}]"#))
+        hub.on("GET", "/repos/me/demo/pulls/2/reviews", .init(body: #"[{"id":5,"state":"APPROVED","user":{"login":"me"},"body_html":""}]"#))
+        let talk = try await GitHubClient(token: "t", transport: hub).conversation(repo(), 2, isPull: true, commitAuthor: "Claude Code")
+        XCTAssertEqual(talk.items.map(\.kind), [.commit, .comment, .approved, .labeled, .merged])
+        XCTAssertEqual(talk.items[0].text, "First")
+        XCTAssertEqual(talk.items[0].actor, "Claude Code")
+        XCTAssertEqual(talk.items[1].actor, "Codex")
+        XCTAssertEqual(talk.items[1].html, "<p><strong>hi</strong></p>")
+        XCTAssertEqual(talk.items[1].reactions?.counts, ["+1": 2])
+        XCTAssertEqual(talk.items[3].text, "bug")
+        XCTAssertEqual(talk.reviewers, [Reviewer(login: "me", state: .approved)])
     }
 
     func testLogExcerpt() {
@@ -410,9 +418,9 @@ final class MarkdownTests: XCTestCase {
         guard inside.count == 3, case .table(let header, let rows) = inside[1], case .details(let about, let rest) = inside[2] else { return XCTFail("\(inside)") }
         XCTAssertEqual(header, ["Review", "Status", "Commit"])
         XCTAssertEqual(rows.count, 1)
-        XCTAssertTrue(rows[0][1].hasPrefix("❌ **Failed** "), rows[0][1])
-        XCTAssertTrue(rows[0][1].contains("Dec 2026"), rows[0][1])
-        XCTAssertTrue(rows[0][1].hasSuffix("\nComment `@codex review` to try again."), rows[0][1])
+        XCTAssertTrue(rows[0][1].plain.hasPrefix("❌ **Failed** "), rows[0][1].plain)
+        XCTAssertTrue(rows[0][1].plain.contains("Dec 2026"), rows[0][1].plain)
+        XCTAssertTrue(rows[0][1].plain.hasSuffix("\nComment `@codex review` to try again."), rows[0][1].plain)
         XCTAssertEqual(about, "ℹ️ About Codex in GitHub")
         XCTAssertEqual(rest, [.paragraph("[Settings](https://example.com/settings)")])
     }
@@ -426,7 +434,7 @@ final class MarkdownTests: XCTestCase {
                 .init(marker: .bullet, depth: 0, text: "one"), .init(marker: .bullet, depth: 1, text: "two\ngoes on"),
                 .init(marker: .task(done: true), depth: 0, text: "done"), .init(marker: .number(1), depth: 0, text: "first"),
             ]),
-            .code("<!-- stays --> <b>"),
+            .code(.spans([Span("<!-- stays --> <b>")])),
             .rule,
             .quote([.paragraph("**Note**"), .paragraph("Careful")]),
         ])
@@ -448,5 +456,118 @@ final class MarkdownTests: XCTestCase {
 
     func testBotsGetTheirName() {
         XCTAssertEqual(Agent.detect(login: "chatgpt-codex-connector[bot]", branch: "")?.name, "Codex")
+    }
+}
+
+final class HTMLReaderTests: XCTestCase {
+    /// The comment Cloudflare leaves on pull requests: a hidden definition and a table written as HTML.
+    func testReadsCloudflaresComment() {
+        let blocks = Markdown.parse("""
+        [cloudflare-bot-data]: #eyJ2ZXJzaW9uIjoy
+        ## Deploying with Cloudflare
+
+        Cloudflare builds and deploys previews for this pull request. [Learn more](https://developers.cloudflare.com).
+
+        <table>
+        <tr><th>Worker</th><th>Status</th><th>Commit</th></tr>
+        <tr>
+        <td><a href="https://dash.cloudflare.com/x">pier-web</a></td>
+        <td>✅ Deployed<br><a href="https://preview.example.com">Preview</a></td>
+        <td><code>8866778</code></td>
+        </tr>
+        </table>
+        """)
+        XCTAssertEqual(blocks.count, 3, "\(blocks)")
+        guard blocks.count == 3, case .table(let header, let rows) = blocks[2] else { return XCTFail("\(blocks)") }
+        XCTAssertEqual(header.map(\.plain), ["Worker", "Status", "Commit"])
+        XCTAssertEqual(rows.map { $0.map(\.plain) }, [["pier-web", "✅ Deployed\nPreview", "8866778"]])
+        XCTAssertEqual(rows[0][0], .spans([Span("pier-web", link: URL(string: "https://dash.cloudflare.com/x"))]))
+        XCTAssertEqual(rows[0][2], .spans([Span("8866778", code: true)]))
+    }
+
+    func testReadsGitHubsOwnRendering() {
+        let blocks = HTMLReader.parse("""
+        <div class="markdown-heading" dir="auto"><h2 class="heading-element" dir="auto">Fix &amp; test</h2><a class="anchor" href="#x"><svg><path d="m0"></path></svg></a></div>
+        <p dir="auto">Thanks <a class="user-mention notranslate" href="https://github.com/avery">@avery</a>, see
+        <a class="issue-link" href="https://github.com/a/b/issues/12">#12</a>.</p>
+        <ul class="contains-task-list">
+        <li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" checked=""> One</li>
+        <li class="task-list-item"><input type="checkbox"> Two
+        <ul dir="auto"><li>deeper</li></ul>
+        </li>
+        </ul>
+        <div class="highlight highlight-source-rust"><pre class="notranslate"><span class="pl-k">let</span> a <span class="pl-c1">=</span> 1;
+        </pre></div>
+        <markdown-accessiblity-table><table><thead><tr><th>A</th><th>B</th></tr></thead><tbody><tr><td>1</td></tr></tbody></table></markdown-accessiblity-table>
+        <p><a href="https://ci.example.com"><img src="https://camo.githubusercontent.com/x" alt="Build" width="90"></a></p>
+        """)
+        XCTAssertEqual(blocks, [
+            .heading(2, .spans([Span("Fix & test")])),
+            .paragraph(.spans([Span("Thanks "), Span("@avery", bold: true), Span(", see "), Span("#12", link: URL(string: "https://github.com/a/b/issues/12")), Span(".")])),
+            .list([
+                .init(marker: .task(done: true), depth: 0, text: .spans([Span("One")])),
+                .init(marker: .task(done: false), depth: 0, text: .spans([Span("Two")])),
+                .init(marker: .bullet, depth: 1, text: .spans([Span("deeper")])),
+            ]),
+            .code(.spans([Span("let", tone: .keyword), Span(" a "), Span("=", tone: .constant), Span(" 1;")])),
+            .table(header: [.spans([Span("A")]), .spans([Span("B")])], rows: [[.spans([Span("1")]), .spans([])]]),
+            .pictures([Picture(url: URL(string: "https://camo.githubusercontent.com/x")!, words: "Build", link: URL(string: "https://ci.example.com"), width: 90)]),
+        ])
+    }
+
+    func testFoldedPartsAndDamage() {
+        guard case .details(let summary, let inside)? = HTMLReader.parse("<details><summary><h3>More</h3></summary><p>a<br>b</p></details>").first else { return XCTFail() }
+        XCTAssertEqual(summary.plain, "More")
+        XCTAssertEqual(inside, [.paragraph(.spans([Span("a\nb")]))])
+        for text in ["<", "<p", "a < b", "</p>", "<a href=\"x", "<table></table>", "<li>x", "&#x110000;", "&amp"] { _ = HTMLReader.parse(text) }
+        XCTAssertEqual(HTMLReader.parse("<a href=\"javascript:x()\">no</a>"), [.paragraph(.spans([Span("no")]))])
+    }
+}
+
+final class CodeTests: XCTestCase {
+    func testDiffNumbersBothSides() {
+        let lines = Diff.parse("@@ -3,3 +3,4 @@ func a()\n same\n-old\n+new\n+more\n tail\n\\ No newline at end of file")
+        XCTAssertEqual(lines.map(\.kind), [.hunk, .same, .removed, .added, .added, .same, .note])
+        XCTAssertEqual(lines.map(\.old), [nil, 3, 4, nil, nil, 5, nil])
+        XCTAssertEqual(lines.map(\.new), [nil, 3, nil, 4, 5, 6, nil])
+        XCTAssertEqual(lines[3].text, "new")
+    }
+
+    func testLogFoldsGroupsAndKeepsErrorsVisible() {
+        let log = JobLog.parse("2026-12-25T06:00:00.1Z ##[group]Run tests\r\n2026-12-25T06:00:00.2Z a\n2026-12-25T06:00:00.3Z ##[error]Bad\n2026-12-25T06:00:00.4Z ##[endgroup]\n2026-12-25T06:00:00.5Z \u{1B}[31mdone\u{1B}[0m\n")
+        XCTAssertEqual(log.map(\.kind), [.group, .plain, .error, .plain])
+        XCTAssertEqual(log.map(\.text), ["Run tests", "a", "Bad", "done"])
+        XCTAssertEqual(log.map(\.group), [nil, 0, nil, nil])
+    }
+
+    func testSyntaxNeverLosesText() {
+        for (line, path) in [("let a = \"x // y\" // note", "a.swift"), ("# it's", "a.py"), ("don't stop", "a.js"), ("key: 'v' # c", "a.yml"), ("plain", "a.txt"), ("\"open", "a.ts"), ("a /* b */ c", "a.c")] {
+            XCTAssertEqual(Syntax.spans(line, path: path).map(\.text).joined(), line)
+        }
+        XCTAssertEqual(Syntax.spans("let a = 1", path: "a.swift").first, Span("let", tone: .keyword))
+        XCTAssertEqual(Syntax.spans("a = \"x // y\"", path: "a.swift").last?.tone, .string)
+    }
+
+    func testGitHubAddressesLeadIntoTheApp() {
+        func place(_ s: String) -> GitHubPlace? { GitHubPlace(URL(string: s)!, hosts: ["github.com"]) }
+        XCTAssertEqual(place("https://github.com/a/b/pull/12"), .number("a/b", 12))
+        XCTAssertEqual(place("https://github.com/a/b/pull/12/files#x"), .number("a/b", 12))
+        XCTAssertEqual(place("https://github.com/a/b/commit/abc"), .commit("a/b", "abc"))
+        XCTAssertEqual(place("https://github.com/a/b/actions/runs/7/job/8"), .run("a/b", 7))
+        XCTAssertEqual(place("https://github.com/a/b/blob/main/src/x.rs"), .file("a/b", "src/x.rs"))
+        XCTAssertNil(place("https://example.com/a/b"))
+        XCTAssertNil(place("https://github.com/avery"))
+    }
+
+    func testThreadsComeFromGraphQL() async throws {
+        let hub = FakeGitHub()
+        hub.on("POST", "/graphql", .init(body: """
+        {"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[{"id":"T","path":"a.rs","line":null,"originalLine":9,"diffSide":"RIGHT","isResolved":true,"isOutdated":true,
+        "comments":{"nodes":[{"databaseId":3,"body":"x","bodyHTML":"<p>x</p>","createdAt":"2027-01-15T08:10:00Z","author":{"login":"chatgpt-codex-connector","__typename":"Bot"},"diffHunk":"@@","pullRequestReview":{"databaseId":5}}]}}]}}}}}
+        """))
+        let threads = try await GitHubClient(token: "t", transport: hub).threads(repo(), pull: 2)
+        XCTAssertEqual(threads.first?.line, 9)
+        XCTAssertEqual(threads.first?.reviewID, 5)
+        XCTAssertEqual(threads.first?.comments.first?.author, "Codex")
     }
 }

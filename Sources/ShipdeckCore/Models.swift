@@ -125,7 +125,7 @@ public struct PullRequest: Codable, Hashable, Identifiable, Sendable {
 }
 
 /// Facts that only the single pull request call returns.
-public struct PullDetail: Codable, Hashable, Sendable {
+public struct PullDetail: Hashable, Sendable {
     public var additions: Int
     public var deletions: Int
     public var changedFiles: Int
@@ -133,6 +133,13 @@ public struct PullDetail: Codable, Hashable, Sendable {
     public var mergeable: Bool?
     public var mergeableState: String?
     public var autoMerge: Bool
+    public var html: String?
+    public var labels: [RepoLabel] = []
+    public var assignees: [String] = []
+    public var requested: [String] = []
+    public var reactions = Reactions()
+    /// The repository the branch lives in. Different from the base for a fork.
+    public var headRepo: String?
 
     public init(additions: Int, deletions: Int, changedFiles: Int, mergeable: Bool?, mergeableState: String?, autoMerge: Bool) {
         self.additions = additions
@@ -306,8 +313,13 @@ public struct ExternalCheck: Codable, Hashable, Identifiable, Sendable {
     public var app: String
     public var state: CheckState
     public var webURL: URL?
+    public var title: String?
+    /// What the app reports, in Markdown.
+    public var summary: String?
 
-    public init(id: Int, name: String, app: String, state: CheckState, webURL: URL? = nil) {
+    public init(id: Int, name: String, app: String, state: CheckState, webURL: URL? = nil, title: String? = nil, summary: String? = nil) {
+        self.title = title
+        self.summary = summary
         self.id = id
         self.name = name
         self.app = app
@@ -320,7 +332,8 @@ public struct ExternalCheck: Codable, Hashable, Identifiable, Sendable {
 
 public struct TimelineItem: Codable, Hashable, Identifiable, Sendable {
     public enum Kind: String, Codable, Sendable {
-        case opened, commit, comment, approved, changesRequested, reviewed, merged, closed, reopened, ready, forcePush, other
+        case opened, commit, comment, approved, changesRequested, reviewed, merged, closed, reopened, ready, forcePush
+        case draft, labeled, unlabeled, assigned, unassigned, reviewRequested, renamed, mentioned, branchDeleted, branchRestored, dismissed, autoMerge, other
     }
 
     public var id: String
@@ -329,8 +342,19 @@ public struct TimelineItem: Codable, Hashable, Identifiable, Sendable {
     public var date: Date
     public var text: String?
     public var sha: String?
+    /// GitHub's own rendering of `text`.
+    public var html: String?
+    /// The account behind `actor`, which can be the name of a coding agent.
+    public var login: String?
+    /// The number of the comment or review, for editing, reacting and line comments.
+    public var commentID: Int?
+    public var reactions: Reactions?
 
-    public init(id: String, kind: Kind, actor: String, date: Date, text: String? = nil, sha: String? = nil) {
+    public init(id: String, kind: Kind, actor: String, date: Date, text: String? = nil, sha: String? = nil, html: String? = nil, login: String? = nil, commentID: Int? = nil, reactions: Reactions? = nil) {
+        self.html = html
+        self.login = login
+        self.commentID = commentID
+        self.reactions = reactions
         self.id = id
         self.kind = kind
         self.actor = actor
@@ -341,18 +365,30 @@ public struct TimelineItem: Codable, Hashable, Identifiable, Sendable {
 
     public var action: String {
         switch kind {
-        case .opened: "opened this pull request"
+        case .opened: "opened this"
         case .commit: "pushed a commit"
         case .comment: "commented"
         case .approved: "approved these changes"
         case .changesRequested: "requested changes"
         case .reviewed: "left a review"
-        case .merged: "merged this pull request"
-        case .closed: "closed this pull request"
-        case .reopened: "reopened this pull request"
+        case .merged: "merged this"
+        case .closed: "closed this"
+        case .reopened: "reopened this"
         case .ready: "marked this ready for review"
         case .forcePush: "force-pushed the branch"
-        case .other: "updated this pull request"
+        case .draft: "turned this back into a draft"
+        case .labeled: "added the label"
+        case .unlabeled: "removed the label"
+        case .assigned: "assigned"
+        case .unassigned: "unassigned"
+        case .reviewRequested: "asked for a review from"
+        case .renamed: "changed the title to"
+        case .mentioned: "mentioned this in"
+        case .branchDeleted: "deleted the branch"
+        case .branchRestored: "restored the branch"
+        case .dismissed: "dismissed a review"
+        case .autoMerge: "turned on auto-merge"
+        case .other: "updated this"
         }
     }
 }
