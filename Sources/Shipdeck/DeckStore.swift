@@ -102,11 +102,18 @@ final class DeckStore {
         return [repo.pushedAt, run, pull].compactMap { $0 }.max() ?? .distantPast
     }
 
+    private struct Ranked { var repo: Repo; var isLive: Bool; var last: Date }
+
     private func sortedRepos() -> [Repo] {
-        repos.values.filter(isInScope)
-            .map { (repo: $0, live: !liveRuns(in: $0.id).isEmpty, last: lastActivity($0)) }
-            .sorted { $0.live != $1.live ? $0.live : $0.last != $1.last ? $0.last > $1.last : $0.repo.name < $1.repo.name }
-            .map(\.repo)
+        var list: [Ranked] = repos.values.filter(isInScope).map { repo in
+            Ranked(repo: repo, isLive: !liveRuns(in: repo.id).isEmpty, last: lastActivity(repo))
+        }
+        list.sort { a, b in
+            if a.isLive != b.isLive { return a.isLive }
+            if a.last != b.last { return a.last > b.last }
+            return a.repo.name < b.repo.name
+        }
+        return list.map(\.repo)
     }
 
     var visibleRepos: [Repo] {

@@ -12,6 +12,14 @@ public struct DeviceFlow: Sendable {
         public var deviceCode: String
         public var interval: TimeInterval
         public var expiresAt: Date
+
+        public init(userCode: String, verificationURL: URL, deviceCode: String, interval: TimeInterval, expiresAt: Date) {
+            self.userCode = userCode
+            self.verificationURL = verificationURL
+            self.deviceCode = deviceCode
+            self.interval = interval
+            self.expiresAt = expiresAt
+        }
     }
 
     public enum Failure: Error, Equatable, LocalizedError, Sendable {
