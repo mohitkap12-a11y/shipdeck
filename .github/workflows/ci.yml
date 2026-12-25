@@ -22,8 +22,15 @@ jobs:
     runs-on: ubuntu-latest
     container: swift:6.0
     timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+      issues: read
+      pull-requests: read
     env:
       SHIPDECK_CORE_ONLY: "1"
+      # Reads real answers from GitHub, so a change in their shape shows up here first.
+      SHIPDECK_LIVE_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
       - run: swift test

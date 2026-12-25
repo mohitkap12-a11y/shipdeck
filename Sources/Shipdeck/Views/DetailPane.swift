@@ -383,7 +383,7 @@ private struct RunCard: View {
             HStack(spacing: 6) {
                 Button { store.push(.run(run.id)) } label: { Text(run.name).fontWeight(.medium).lineLimit(1).contentShape(Rectangle()) }.buttonStyle(.plain).help("Show jobs and logs")
                 Spacer(minLength: 4)
-                Ticking(isLive: run.state.isLive) { Text(time($0)).caption().monospacedDigit() }
+                Ticking(isLive: run.state.isLive) { Text(time($0)).caption().monospacedDigit().lineLimit(1).fixedSize() }
                 Menu {
                     Button("Show Jobs and Logs") { store.push(.run(run.id)) }
                     if run.state.isLive { Button("Stop Run…", role: .destructive) { store.askCancel(run) } }
@@ -403,7 +403,7 @@ private struct RunCard: View {
         if run.state == .waiting { return "Waiting" }
         let so = Clock.length(now.timeIntervalSince(run.startedAt))
         guard let total = Estimate.duration(of: run, in: store.runs[run.repoID] ?? []) else { return so }
-        return "\(so) of about \(Clock.length(total))"
+        return "\(so) of ~\(Clock.length(total))"
     }
 }
 
