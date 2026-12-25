@@ -17,6 +17,8 @@ final class Snapshots {
     func start() {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let now = Date()
+        Spinner.isStill = true
+        Self.allowWindowsLargerThanTheScreen()
         store.frozenNow = now
         SampleData.fill(store, now: now)
         Task {
@@ -96,7 +98,29 @@ final class Snapshots {
     private func take(_ name: String, _ window: NSWindow) async {
         guard let data = Self.png(of: window) else { print("SNAP failed \(name)"); return }
         try? data.write(to: folder.appending(path: "\(name).png"))
+        // Drawn again at twice the size, for the website.
+        if window.sheets.isEmpty, let sharp = Self.sharp(window) { try? sharp.write(to: folder.appending(path: "\(name)@2x.png")) }
         print("SNAP \(name)")
+    }
+
+    private static func sharp(_ window: NSWindow) -> Data? {
+        guard let view = window.contentView?.superview ?? window.contentView else { return nil }
+        let size = view.bounds.size
+        guard let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2), bitsPerSample: 8, samplesPerPixel: 4,
+            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+        ) else { return nil }
+        rep.size = size
+        view.cacheDisplay(in: view.bounds, to: rep)
+        return rep.representation(using: .png, properties: [:])
+    }
+
+    /// CI has a small screen, and macOS would shrink the window to fit it.
+    private static func allowWindowsLargerThanTheScreen() {
+        let selector = #selector(NSWindow.constrainFrameRect(_:to:))
+        guard let method = class_getInstanceMethod(NSWindow.self, selector) else { return }
+        let same: @convention(block) (NSWindow, NSRect, NSScreen?) -> NSRect = { _, rect, _ in rect }
+        method_setImplementation(method, imp_implementationWithBlock(same))
     }
 
     private static func png(of window: NSWindow) -> Data? {

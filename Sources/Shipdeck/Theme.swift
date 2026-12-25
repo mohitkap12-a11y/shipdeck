@@ -187,7 +187,7 @@ struct StateIcon: View {
     var body: some View {
         Group {
             if state == .running {
-                Spinner(color: NSColor(Theme.amber)).frame(width: size, height: size)
+                RunningIcon(size: size)
             } else {
                 IconView(icon: state.look.icon, size: size).foregroundStyle(state.look.color)
             }
@@ -197,8 +197,23 @@ struct StateIcon: View {
     }
 }
 
+struct RunningIcon: View {
+    var size: CGFloat = 16
+
+    var body: some View {
+        if Spinner.isStill {
+            Circle().trim(from: 0, to: 0.74).stroke(Theme.amber, lineWidth: size * 0.135).rotationEffect(.degrees(-60)).padding(size * 0.13).frame(width: size, height: size)
+        } else {
+            Spinner().frame(width: size, height: size)
+        }
+    }
+}
+
 struct Spinner: NSViewRepresentable {
     var color: NSColor = NSColor(Theme.amber)
+
+    /// Set while screenshots are taken: a layer that turns would not show up in them.
+    @MainActor static var isStill = false
 
     func makeNSView(context: Context) -> RingView { RingView() }
     func updateNSView(_ view: RingView, context: Context) { view.color = color }

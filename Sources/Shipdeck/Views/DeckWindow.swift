@@ -108,14 +108,12 @@ private struct DeckToolbar: ToolbarContent {
 
     var body: some ToolbarContent {
         ToolbarItem(placement: .navigation) { AccountMenu().environment(store) }
-        ToolbarItem(placement: .principal) {
-            // The fixed frame is on the outside, where the toolbar measures it.
-            HStack(spacing: 0) { ActivityCapsule() }.frame(width: 440, height: 30).environment(store)
-        }
-        ToolbarItemGroup(placement: .primaryAction) {
-            SyncStatus().environment(store)
-            InboxButton().environment(store)
-        }
+        // Flexible space on both sides keeps the capsule in the middle.
+        ToolbarItem { Spacer() }
+        ToolbarItem { ActivityCapsule().frame(width: 440, height: 30).environment(store) }
+        ToolbarItem { Spacer() }
+        ToolbarItem { SyncStatus().environment(store) }
+        ToolbarItem { InboxButton().environment(store) }
     }
 }
 

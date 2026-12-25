@@ -88,9 +88,9 @@ struct AddAccountSheet: View {
 
         HStack(spacing: 8) {
             switch phase {
-            case .loading: Spinner().frame(width: 16, height: 16); Text("Getting a code from GitHub.")
-            case .code: Spinner().frame(width: 16, height: 16); Text("Waiting for GitHub. The code works for 15 minutes.")
-            case .finishing: Spinner().frame(width: 16, height: 16); Text("Approved. Signing in.")
+            case .loading: RunningIcon(size: 16); Text("Getting a code from GitHub.")
+            case .code: RunningIcon(size: 16); Text("Waiting for GitHub. The code works for 15 minutes.")
+            case .finishing: RunningIcon(size: 16); Text("Approved. Signing in.")
             case .failed(let why):
                 IconView(icon: .alert).foregroundStyle(Theme.red)
                 Text(why).foregroundStyle(Theme.text).fixedSize(horizontal: false, vertical: true)

@@ -247,7 +247,7 @@ private struct Activity: View {
             VStack(spacing: 0) {
                 ZStack {
                     Circle().fill(e.wash)
-                    if e.isLive { Spinner().frame(width: 14, height: 14) } else { IconView(icon: e.icon, size: 14).foregroundStyle(e.tint) }
+                    if e.isLive { RunningIcon(size: 14) } else { IconView(icon: e.icon, size: 14).foregroundStyle(e.tint) }
                 }
                 .frame(width: 26, height: 26)
                 if !isLast { Rectangle().fill(Theme.hairline).frame(width: 2).frame(minHeight: 10, maxHeight: .infinity) }
