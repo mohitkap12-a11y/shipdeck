@@ -48,7 +48,7 @@ jobs:
       SHIPDECK_CORE_ONLY: "1"
       SHIPDECK_LIVE_TOKEN: ${{ github.token }}
       SHIPDECK_WRITE_REPO: ${{ github.repository }}
-      SHIPDECK_PLAN: "mohitkap12-a11y/macpeek claude/vigilant-rubin-kee6ws main"
+      SHIPDECK_PLAN: ${{ vars.MERGE_PLAN }}
     steps:
       - uses: actions/checkout@v7
       - run: swift test --filter "testMergeIsWritten|testPlanOfARealMerge"
