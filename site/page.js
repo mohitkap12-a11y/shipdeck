@@ -6,6 +6,8 @@
   const { download, version } = window.SHIPDECK || {};
   if (download) {
     $$('[data-download]').forEach((a) => { a.href = download; a.textContent = 'Download for Mac'; });
+    $('[data-get]').textContent = `Get Shipdeck ${version}`;
+    $('[data-get-text]').innerHTML = 'Open the disk image and drag Shipdeck to Applications. After that it keeps itself up to date. <a href="changelog.html">What’s new</a>';
     $$('[data-soon]').forEach((s) => { s.textContent = `Version ${version}, for macOS 14 or later`; });
   }
 

@@ -1,0 +1,52 @@
+# Releasing Shipdeck
+
+## One-time setup
+
+Repository, Settings, Secrets and variables, Actions. The first six are the same values MacPeek uses.
+
+| Kind | Name | Value |
+|---|---|---|
+| Secret | `DEVELOPER_ID_CERT_P12_BASE64` | the Developer ID Application certificate with its private key, as a `.p12` in Base64 |
+| Secret | `DEVELOPER_ID_CERT_PASSWORD` | the password of that `.p12` |
+| Secret | `DEVELOPER_ID_IDENTITY` | `Developer ID Application: Name (TEAMID)` |
+| Secret | `NOTARY_API_KEY_P8_BASE64` | the App Store Connect API key (`.p8`) in Base64 |
+| Secret | `NOTARY_API_KEY_ID` | its key ID |
+| Secret | `NOTARY_API_ISSUER_ID` | the issuer ID |
+| Secret | `SPARKLE_ED_PRIVATE_KEY` | the private key that signs updates |
+| **Variable** | `SPARKLE_PUBLIC_ED_KEY` | the public key that belongs to it |
+
+GitHub never shows a secret again, so they can't be copied from another repository. Take them from where they are kept.
+For files, on the Mac: `base64 -i DeveloperID.p12 | pbcopy`. For a Sparkle key in the login keychain, `generate_keys -p`
+prints the public key and `generate_keys -x file` exports the private one (add `--account name` if it has one).
+
+The Sparkle pair can't change once 1.0.0 is out: installed copies accept only updates signed with it. Keep a backup.
+
+## Every release
+
+1. In `CHANGELOG.md`, put the date in the version's heading: `## 1.1.0 - 2027-01-20`.
+2. Optional: Actions, Release, Run workflow. A rehearsal does everything except publishing.
+3. Tag the commit on `main`:
+
+   ```bash
+   git tag v1.1.0 && git push origin v1.1.0
+   ```
+
+The workflow tests, builds, signs, notarizes, lets an older copy update itself to the new version, creates the GitHub
+release and puts the disk image and the update feed on the website. The download button, the version history page and the
+update in the app follow from that.
+
+## How updates reach people
+
+The repository is private, so its releases can't be downloaded by others. The Website workflow copies the newest
+release's disk image and `appcast.xml` to GitHub Pages. Shipdeck reads `https://mohitkap12-a11y.github.io/shipdeck/appcast.xml`
+once a day. **That address is built into every copy**, so renaming the repository or the account, or switching Pages off,
+would cut people off from updates. A custom domain is safe: GitHub redirects the old address.
+
+## What people see
+
+- A new version downloads in the background. A green **Restart to Update** button appears in the toolbar and shows what is new.
+- It installs on that button or when Shipdeck quits.
+- After it, What's New lists every version since the one they had.
+- With background downloads off in Settings, the button says **Update Available** and opens Sparkle's window.
+
+To take back a bad release, publish a higher version. Shipdeck never goes back to a lower one.

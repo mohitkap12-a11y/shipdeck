@@ -15,6 +15,13 @@ public struct Release: Identifiable, Hashable, Sendable {
     public let summary: String
     public let groups: [Group]
     public var id: String { version }
+
+    public init(version: String, date: String?, summary: String, groups: [Group]) {
+        self.version = version
+        self.date = date
+        self.summary = summary
+        self.groups = groups
+    }
 }
 
 public enum ReleaseNotes {

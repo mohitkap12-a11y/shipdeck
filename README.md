@@ -2,7 +2,7 @@
 
 A native Mac dashboard for GitHub: repositories by latest activity, open and past pull requests, Actions and repository insights from several accounts, live in one window.
 
-macOS 14 or later, Apple silicon. SwiftUI, no third-party packages.
+macOS 14 or later, Apple silicon. SwiftUI. The only third-party package is Sparkle, for updates.
 
 ## Folders
 
@@ -31,6 +31,6 @@ To offer sign-in with a code instead, register an OAuth App with Device Flow tur
 ## What happens on a push to `main`
 
 - App files changed: `ci.yml` runs the tests, builds the app, takes screenshots with sample data and puts them on the `builds` branch. That branch only ever holds the newest build.
-- `site` changed: `pages.yml` deploys the website. This needs Settings, Pages, Source set to GitHub Actions.
+- `site` changed: `pages.yml` deploys the website, with the newest release on it.
 
-To show a download button on the website, set the address in `site/config.js`.
+A tag `vX.Y.Z` releases that version: see [docs/release.md](docs/release.md). What people read about it comes from [CHANGELOG.md](CHANGELOG.md).

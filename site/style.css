@@ -173,3 +173,18 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:6px 40px;justify-content:space-betw
   html{scroll-behavior:auto}
   *,*::before,*::after{animation:none!important;transition:none!important}
 }
+
+/* Version history */
+.log{background:#fff;color:var(--ink)}
+.log .nav{color:var(--foam)}
+.log main{padding-block:clamp(120px,18vh,180px) clamp(72px,12vh,120px)}
+.log h1{font-size:clamp(36px,4.6vw,68px);margin-bottom:clamp(40px,7vh,72px)}
+.log article{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,8fr);gap:16px clamp(28px,5vw,90px);padding-block:36px 48px;border-top:2px solid var(--ink)}
+.log article h2{font-size:clamp(26px,2.4vw,36px)}
+.log time{display:block;margin-top:8px;color:var(--slate)}
+.log article>div>p:first-child{font-size:20px;font-weight:560}
+.log h3{margin:28px 0 10px;font-size:17px;font-weight:680}
+.log ul{padding:0;list-style:none}
+.log li{padding-block:10px;border-top:1px solid #d5dfe8;max-width:46em}
+.log p{max-width:42em}
+@media (max-width:640px){.log article{grid-template-columns:1fr}.log .nav nav a{display:flex!important}}
