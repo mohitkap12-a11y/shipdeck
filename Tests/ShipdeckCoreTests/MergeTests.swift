@@ -83,7 +83,7 @@ final class MergeTests: XCTestCase {
     /// Whole repositories, with files that were changed, added, deleted and renamed.
     func testAgreesWithGitOnRepositories() async throws {
         var dice = Dice(n: 7), clean = 0, dirty = 0
-        for round in 0..<25 {
+        for round in 0..<60 {
             let f = try folder()
             func write(_ files: [String: [String]]) throws {
                 for name in try FileManager.default.contentsOfDirectory(atPath: f.path) where name != ".git" { try FileManager.default.removeItem(at: f.appendingPathComponent(name)) }
@@ -125,7 +125,7 @@ final class MergeTests: XCTestCase {
             let theirs = try git(["merge-tree", "--write-tree", "--name-only", "ours", "theirs"], in: f)
             guard theirs.code == 0 || theirs.code == 1 else { throw XCTSkip("This git has no merge-tree --write-tree") }
             // Never call something clean that git does not.
-            if mine.conflicts.isEmpty { XCTAssertEqual(theirs.code, 0, "round \(round)") }
+            if mine.conflicts.isEmpty { XCTAssertEqual(theirs.code, 0, "round \(round): \(theirs.text.suffix(400))") }
             guard mine.conflicts.isEmpty, theirs.code == 0 else { dirty += 1; continue }
             clean += 1
             var result: [String: String] = [:]

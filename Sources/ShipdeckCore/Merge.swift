@@ -193,9 +193,11 @@ public struct ConflictFile: Hashable, Identifiable, Sendable {
     public var path: String
     /// The name before one side renamed it.
     public var oldPath: String?
+    /// Where the other side moved the same file.
+    public var otherPath: String?
     public var kind: Kind
     public var id: String { path }
-    public init(path: String, oldPath: String? = nil, kind: Kind) { self.path = path; self.oldPath = oldPath; self.kind = kind }
+    public init(path: String, oldPath: String? = nil, otherPath: String? = nil, kind: Kind) { self.path = path; self.oldPath = oldPath; self.otherPath = otherPath; self.kind = kind }
 }
 
 public struct MergePlan: Hashable, Sendable {
@@ -236,12 +238,13 @@ extension Merge {
             if o == b { settled[path] = t.map(MergeResult.take) ?? .delete } else if o != nil, t != nil { both.append(path) } else { halves.append(path) }
         }
 
-        func text(_ sha: String) async throws -> String? {
-            let data = try await read(sha)
+        let blobs = Blobs(read)
+        @Sendable func text(_ sha: String) async throws -> String? {
+            let data = try await blobs.data(sha)
             return data.contains(0) ? nil : String(data: data, encoding: .utf8)
         }
         struct Outcome: Sendable { var path: String; var kind: ConflictFile.Kind?; var clean: MergeResult? }
-        func combine(_ path: String, _ o: TreeEntry, _ b: TreeEntry?, _ t: TreeEntry) async throws -> Outcome {
+        @Sendable func combine(_ path: String, _ o: TreeEntry, _ b: TreeEntry?, _ t: TreeEntry) async throws -> Outcome {
             let mode = o.mode == b?.mode ? t.mode : o.mode
             if o.sha == t.sha || t.sha == b?.sha { return Outcome(path: path, clean: .take(TreeEntry(mode: mode, kind: o.kind, sha: o.sha))) }
             if o.sha == b?.sha { return Outcome(path: path, clean: .take(TreeEntry(mode: mode, kind: t.kind, sha: t.sha))) }
@@ -268,10 +271,22 @@ extension Merge {
             }
         }
 
+        // Gone on both sides: each may have moved the file somewhere.
+        var gone = before.keys.filter { ours[$0] == nil && theirs[$0] == nil && before[$0]?.kind == "blob" }.sorted()
+        var origins: [String: TreeEntry] = [:]
+        let twins = both.filter { before[$0] == nil }
+        if !twins.isEmpty {
+            for path in gone {
+                guard let b = before[path], let target = try await renamed(path, b, twins.filter { origins[$0] == nil }, ours, read: text) else { continue }
+                origins[target] = b
+                gone.removeAll { $0 == path }
+            }
+        }
+
         // A few at a time, so that many files don't run into GitHub's limits.
         var rest = both.sorted()[...]
         try await withThrowingTaskGroup(of: Outcome.self) { group in
-            func add() { if let p = rest.popFirst(), let o = ours[p], let t = theirs[p] { let b = before[p]; group.addTask { try await combine(p, o, b, t) } } }
+            func add() { if let p = rest.popFirst(), let o = ours[p], let t = theirs[p] { let b = before[p] ?? origins[p]; group.addTask { try await combine(p, o, b, t) } } }
             for _ in 0..<5 { add() }
             while let x = try await group.next() { keep(x); add() }
         }
@@ -282,9 +297,8 @@ extension Merge {
             guard let b = before[path] else { continue }
             let byOurs = ours[path] == nil
             guard let kept = ours[path] ?? theirs[path] else { continue }
-            let gone = byOurs ? ours : theirs, other = byOurs ? theirs : ours
-            let new = gone.keys.filter { before[$0] == nil && other[$0] == nil && !taken.contains($0) && gone[$0]?.kind == "blob" }
-            if let target = try await renamed(path, b, new, gone, read: text) , let moved = gone[target] {
+            let side = byOurs ? ours : theirs, other = byOurs ? theirs : ours
+            if let target = try await renamed(path, b, fresh(side, other, taken), side, read: text), let moved = side[target] {
                 taken.insert(target)
                 let x = byOurs ? try await combine(target, moved, b, kept) : try await combine(target, kept, b, moved)
                 keep(x, oldPath: path)
@@ -294,7 +308,36 @@ extension Merge {
             let words = kept.kind == "blob" ? try await text(kept.sha) : nil
             conflicts.append(ConflictFile(path: path, kind: .deleted(byOurs: byOurs, kept: kept, text: words)))
         }
+        for path in gone {
+            guard let b = before[path] else { continue }
+            let p = try await renamed(path, b, fresh(ours, theirs, taken), ours, read: text), q = try await renamed(path, b, fresh(theirs, ours, taken), theirs, read: text)
+            if let p, let kept = ours[p] {
+                taken.insert(p)
+                conflicts.append(ConflictFile(path: p, oldPath: path, otherPath: q, kind: .deleted(byOurs: false, kept: kept, text: try await text(kept.sha))))
+            }
+            if let q, let kept = theirs[q] {
+                taken.insert(q)
+                settled[q] = nil
+                conflicts.append(ConflictFile(path: q, oldPath: path, otherPath: p, kind: .deleted(byOurs: true, kept: kept, text: try await text(kept.sha))))
+            }
+        }
         return (settled, combined.sorted(), conflicts.sorted { $0.path < $1.path })
+
+        /// Files only one side has, and that are not accounted for yet.
+        func fresh(_ side: Tree, _ other: Tree, _ taken: Set<String>) -> [String] { side.keys.filter { before[$0] == nil && other[$0] == nil && !taken.contains($0) && side[$0]?.kind == "blob" } }
+    }
+
+    /// Reads every file once, however often it is compared.
+    private actor Blobs {
+        private let read: @Sendable (String) async throws -> Data
+        private var known: [String: Data] = [:]
+        init(_ read: @escaping @Sendable (String) async throws -> Data) { self.read = read }
+        func data(_ sha: String) async throws -> Data {
+            if let hit = known[sha] { return hit }
+            let data = try await read(sha)
+            known[sha] = data
+            return data
+        }
     }
 
     /// The new name of a file that is gone: the same content, or at least half of its lines, somewhere new.
