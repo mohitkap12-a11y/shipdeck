@@ -163,8 +163,7 @@ public actor GitHubClient {
 
     /// Reads with GraphQL, for the few things REST does not tell.
     func ask<T: Decodable & Sendable>(_ query: String, variables: [String: JSON], as type: T.Type = T.self) async throws -> T {
-        struct Reply: Decodable { var data: T }
-        do { return try Self.plainDecoder.decode(Reply.self, from: try await graphQL(query, variables: variables)).data } catch let error as GitHubError { throw error } catch { throw GitHubError.unreadable }
+        do { return try Self.plainDecoder.decode(DataBox<T>.self, from: try await graphQL(query, variables: variables)).data } catch let error as GitHubError { throw error } catch { throw GitHubError.unreadable }
     }
 
     // MARK: Plumbing
@@ -262,6 +261,8 @@ public actor GitHubClient {
         return ([problem.message].compactMap { $0 } + extra).joined(separator: ". ")
     }
 }
+
+private struct DataBox<T: Decodable>: Decodable { var data: T }
 
 // MARK: - Transport
 
