@@ -153,7 +153,7 @@ struct AddAccountSheet: View {
         Button("Create Token on GitHub") {
             if let url = URL(string: "https://\(server)/settings/tokens/new?scopes=repo,workflow,read:org&description=Shipdeck") { NSWorkspace.shared.open(url) }
         }
-        .buttonStyle(.link).padding(.top, 10).padding(.bottom, 16)
+        .buttonStyle(.plain).foregroundStyle(Theme.accent).padding(.top, 10).padding(.bottom, 16)
         access
         HStack(spacing: 8) {
             if AppInfo.clientID != nil { Button("Use a Code") { way = .code }.buttonStyle(DeckButton()) }

@@ -108,7 +108,10 @@ private struct DeckToolbar: ToolbarContent {
 
     var body: some ToolbarContent {
         ToolbarItem(placement: .navigation) { AccountMenu().environment(store) }
-        ToolbarItem(placement: .principal) { ActivityCapsule().environment(store) }
+        ToolbarItem(placement: .principal) {
+            // The fixed frame is on the outside, where the toolbar measures it.
+            HStack(spacing: 0) { ActivityCapsule() }.frame(width: 440, height: 30).environment(store)
+        }
         ToolbarItemGroup(placement: .primaryAction) {
             SyncStatus().environment(store)
             InboxButton().environment(store)
@@ -151,7 +154,6 @@ private struct ActivityCapsule: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .disabled(news == nil && live.isEmpty)
             .help("Open what is running")
         }
     }

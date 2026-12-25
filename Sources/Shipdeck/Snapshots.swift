@@ -33,7 +33,9 @@ final class Snapshots {
         }
         window.setFrame(NSRect(x: 0, y: 0, width: 1440, height: 900), display: true)
         window.makeKeyAndOrderFront(nil)
-        NSApp.activate()
+        NSApp.activate(ignoringOtherApps: true)
+        await pause(1)
+        for item in window.toolbar?.items ?? [] { print("SNAP toolbar \(item.itemIdentifier.rawValue) visible=\(item.isVisible) frame=\(item.view?.frame ?? .zero)") }
 
         for (look, name) in [("dark", NSAppearance.Name.darkAqua), ("light", .aqua)] {
             NSApp.appearance = NSAppearance(named: name)

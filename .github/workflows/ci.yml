@@ -40,6 +40,7 @@ jobs:
       - run: scripts/build-app.sh
       - name: Screenshots
         run: |
+          defaults write -g AppleShowScrollBars -string WhenScrolling
           mkdir -p shots
           build/Shipdeck.app/Contents/MacOS/Shipdeck --snapshot "$PWD/shots" & pid=$!
           for _ in $(seq 60); do kill -0 $pid 2>/dev/null || break; sleep 1; done
