@@ -15,7 +15,7 @@ trap 'kill "${SERVER:-0}" 2>/dev/null || true' EXIT
 
 ditto build/Shipdeck.app "$OLD"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString 0.0.1" -c "Set :CFBundleVersion 0.0.1" \
-  -c "Set :SUFeedURL http://localhost:$PORT/appcast.xml" \
+  -c "Set :SUFeedURL http://127.0.0.1:$PORT/appcast.xml" \
   -c "Add :NSAppTransportSecurity dict" -c "Add :NSAppTransportSecurity:NSAllowsArbitraryLoads bool true" "$PLIST"
 if [ -n "${SIGN_IDENTITY:-}" ]; then codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$OLD"; else codesign --force --sign - "$OLD"; fi
 
@@ -24,9 +24,12 @@ cp "$DMG" "$WORK/feed/Shipdeck.dmg"
 SIGN_UPDATE="$(find .build/artifacts -type f -name sign_update | head -1)"
 SIGNATURE="$(printf '%s' "$SPARKLE_PRIVATE" | "$SIGN_UPDATE" --ed-key-file - -p "$DMG")"
 BUILD="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' build/Shipdeck.app/Contents/Info.plist)"
-python3 scripts/changelog.py appcast "$VERSION" "$BUILD" "http://localhost:$PORT/Shipdeck.dmg" "$(stat -f%z "$DMG")" "$SIGNATURE" > "$WORK/feed/appcast.xml"
+python3 scripts/changelog.py appcast "$VERSION" "$BUILD" "http://127.0.0.1:$PORT/Shipdeck.dmg" "$(stat -f%z "$DMG")" "$SIGNATURE" > "$WORK/feed/appcast.xml"
 python3 -m http.server "$PORT" --bind 127.0.0.1 --directory "$WORK/feed" > "$WORK/server.log" 2>&1 &
 SERVER=$!
+# Python can take a while to look up the machine's name before it listens, and Sparkle asks only once.
+for _ in $(seq 90); do curl -fs "http://127.0.0.1:$PORT/appcast.xml" >/dev/null && break; sleep 1; done
+curl -fsS "http://127.0.0.1:$PORT/appcast.xml" >/dev/null || { echo "::error::The test's own server did not start"; cat "$WORK/server.log"; exit 1; }
 
 quit() {
   swift - <<'SWIFT'

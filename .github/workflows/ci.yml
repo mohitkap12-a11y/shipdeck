@@ -104,3 +104,11 @@ jobs:
           scripts/make-dmg.sh 9.9.9
           printf '\n## 9.9.9 - 2099-01-01\n\nOnly for the test.\n\n### New\n- **It updated.** This text came from the feed.\n' >> CHANGELOG.md
           scripts/test-update.sh 9.9.9 dist/Shipdeck-9.9.9.dmg
+
+      - uses: actions/upload-artifact@v7
+        if: always() && github.event_name == 'workflow_dispatch'
+        with:
+          name: after-update
+          path: shots/after-update.png
+          if-no-files-found: ignore
+          retention-days: 7
