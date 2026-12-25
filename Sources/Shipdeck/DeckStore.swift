@@ -7,7 +7,7 @@ import SwiftUI
 /// The network work lives in DeckStore+Sync and DeckStore+Actions.
 @MainActor @Observable
 final class DeckStore {
-    enum Tab: Hashable { case open, past, insights }
+    enum Tab: Hashable { case open, past }
 
     enum Health: Equatable {
         case starting, ok(Date), offline, limited(Date?), signedOut, problem(String)
@@ -60,6 +60,20 @@ final class DeckStore {
     var selectedPull: PullRequest.ID?
     var selectedInsight: Insight.ID?
     var tab: Tab = .open
+    var section: RepoSection = .pulls
+    /// Pages opened from the current one, such as a commit from a pull request.
+    var trail: [Place] = []
+    /// The chosen row by repository and section.
+    var picked: [String: String] = [:]
+    var pullTab: PullTab = .conversation
+    var issuesOpen = true
+    var runsWorkflow: Int?
+    /// Commits of one file only.
+    var commitsPath: String?
+    var compose: Compose?
+    /// Words to put into the comment box, such as a quote.
+    var prefill: String?
+    let shelf = Shelf()
     var showsAllInsights = false
     var showsLive = false
     var filter = ""
@@ -148,18 +162,20 @@ final class DeckStore {
         for list in [openPulls, pastPulls] {
             for pulls in list.values { if let hit = pulls.first(where: { $0.id == id }) { return hit } }
         }
-        return nil
+        return shelf.pulls[id]
     }
 
     var currentRepo: Repo? { selectedRepo.flatMap { repos[$0] } }
-    var currentPull: PullRequest? { tab == .insights || showsAllInsights ? nil : pull(selectedPull) }
+    var currentPull: PullRequest? {
+        guard case .pull(let id)? = place else { return nil }
+        return pull(id)
+    }
 
     var visiblePulls: [PullRequest] {
         guard let selectedRepo, !showsAllInsights else { return [] }
         switch tab {
         case .open: return openPulls[selectedRepo] ?? []
         case .past: return pastPulls[selectedRepo] ?? []
-        case .insights: return []
         }
     }
 
@@ -202,7 +218,7 @@ final class DeckStore {
     var insightTotal: Int { repos.values.filter(isInScope).reduce(0) { $0 + insightCount($1.id) } }
 
     var currentInsight: Insight? {
-        guard tab == .insights || showsAllInsights else { return nil }
+        guard (section == .insights && trail.isEmpty) || showsAllInsights else { return nil }
         let list = visibleInsights
         return list.first { $0.id == selectedInsight } ?? list.first
     }
@@ -231,17 +247,22 @@ final class DeckStore {
     func select(repo: Repo.ID) {
         showsAllInsights = false
         showsLive = false
+        trail = []
+        commitsPath = nil
+        runsWorkflow = nil
         if tab == .past { tab = .open }
         selectedRepo = repo
         selectedPull = openPulls[repo]?.first?.id
         selectedInsight = nil
         nextCheck[repo] = .distantPast
-        refreshSelection()
+        refresh()
     }
 
     func select(pull id: PullRequest.ID) {
+        trail = []
+        if selectedPull != id { pullTab = .conversation }
         selectedPull = id
-        refreshSelection()
+        refresh()
     }
 
     func open(_ pull: PullRequest) {
@@ -250,6 +271,7 @@ final class DeckStore {
         showsAllInsights = false
         filter = ""
         selectedRepo = pull.repoID
+        section = .pulls
         tab = pull.state.isOpen ? .open : .past
         select(pull: pull.id)
     }
@@ -257,34 +279,36 @@ final class DeckStore {
     func open(_ event: DeckEvent) {
         if let n = event.pull, let hit = pull("\(event.repoID)#\(n)") { return open(hit) }
         guard repos[event.repoID] != nil else { return }
-        // A run on a branch without a pull request opens on GitHub.
-        if let run = event.runID, let hit = runs[event.repoID]?.first(where: { $0.id == run }), event.pull == nil { NSWorkspace.shared.open(hit.webURL); return }
+        if let run = event.runID, let hit = runs[event.repoID]?.first(where: { $0.id == run }) { return open(hit) }
         select(repo: event.repoID)
     }
 
     func open(_ run: WorkflowRun) {
         let pulls = (openPulls[run.repoID] ?? []) + (pastPulls[run.repoID] ?? [])
-        if let hit = pulls.first(where: { run.belongs(to: $0) }) { open(hit) } else { NSWorkspace.shared.open(run.webURL) }
+        if let hit = pulls.first(where: { run.belongs(to: $0) }) { return open(hit) }
+        // A run on a branch without a pull request has its page in Actions.
+        go(.actions, in: run.repoID)
+        pick(run.id)
     }
 
     func show(_ tab: Tab) {
         self.tab = tab
+        section = .pulls
+        trail = []
         showsAllInsights = false
         switch tab {
         case .open: selectedPull = selectedRepo.flatMap { openPulls[$0]?.first?.id }
         case .past:
             selectedPull = selectedRepo.flatMap { pastPulls[$0]?.first?.id }
             if let currentRepo { Task { await loadPast(currentRepo) } }
-        case .insights:
-            selectedInsight = nil
-            if let currentRepo { Task { await checkInsights(currentRepo) } }
         }
-        refreshSelection()
+        refresh()
     }
 
     func showAllInsights() {
         showsLive = false
         showsAllInsights = true
+        trail = []
         selectedInsight = nil
     }
 
@@ -297,9 +321,18 @@ final class DeckStore {
 
     /// Moves the selection with the arrow keys.
     func step(_ by: Int) {
-        if showsAllInsights || tab == .insights {
+        if showsAllInsights || section == .insights {
             let ids = visibleInsights.map(\.id)
             if let next = neighbour(of: currentInsight?.id, in: ids, by) { selectedInsight = next }
+        } else if section != .pulls, let repo = selectedRepo {
+            let ids: [String] = switch section {
+            case .issues: (issueList(repo) ?? []).map { String($0.number) }
+            case .commits: (shelf.commits[commitsKey(repo)] ?? []).map(\.sha)
+            case .actions: runList(repo).map(\.id)
+            case .releases: (shelf.releases["releases|\(repo)"] ?? []).map { String($0.id) }
+            default: []
+            }
+            if let next = neighbour(of: picked["\(repo)|\(section.rawValue)"] ?? ids.first, in: ids, by) { pick(next) }
         } else if let next = neighbour(of: selectedPull, in: visiblePulls.map(\.id), by) {
             select(pull: next)
         }

@@ -2,22 +2,64 @@ import ShipdeckCore
 import SwiftUI
 
 struct DetailPane: View {
-    @Environment(DeckStore.self) private var store
+    @Environment(DeckStore.self) var store
 
     var body: some View {
         VStack(spacing: 0) {
             if let failure = store.failure { FailureLine(failure: failure).transition(.move(edge: .top).combined(with: .opacity)) }
-            if let insight = store.currentInsight {
-                InsightDetail(insight: insight).id(insight.id)
-            } else if let pull = store.currentPull {
-                PullDetailView(pull: pull).id(pull.id)
-            } else {
-                Text(store.tab == .insights || store.showsAllInsights ? "Nothing to fix here." : "Pick a pull request to see its activity and actions.")
-                    .foregroundStyle(Theme.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
+            if !store.trail.isEmpty { BackBar() }
+            if let insight = store.currentInsight { InsightDetail(insight: insight).id(insight.id) } else { page }
         }
         .background(Theme.canvas)
         .animation(Motion.isReduced ? nil : Motion.enter, value: store.failure)
+    }
+}
+
+extension DetailPane {
+    @ViewBuilder var page: some View {
+        switch store.place {
+        case .pull(let id):
+            if let pull = store.pull(id) { PullPage(pull: pull).id(id) } else { nothing }
+        case .issue(let repo, let n):
+            if let issue = store.issue(repo, n) { IssuePage(issue: issue).id(issue.id) } else { Waiting(key: "\(repo)#\(n)") { store.refresh() } }
+        case .commit(let repo, let sha): CommitPage(repo: repo, sha: sha).id(sha)
+        case .run(let id): RunPage(id: id).id(id)
+        case .file(let repo, let ref, let path): FilePage(repo: repo, ref: ref, path: path).id("\(ref)|\(path)")
+        case .release(let repo, let id):
+            if let release = store.shelf.releases["releases|\(repo)"]?.first(where: { $0.id == id }) { ReleasePage(release: release, repo: repo).id(id) } else { nothing }
+        case nil: nothing
+        }
+    }
+
+    private var nothing: some View {
+        Text(store.section == .insights || store.showsAllInsights ? "Nothing to fix here." : "Pick something on the left to see it here.")
+            .foregroundStyle(Theme.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// The way back from a page that was opened from another one.
+private struct BackBar: View {
+    @Environment(DeckStore.self) private var store
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Button { store.back() } label: { HStack(spacing: 6) { IconView(icon: .back, size: 14); Text(name(store.trail.count > 1 ? store.trail[store.trail.count - 2] : store.root)) } }
+                .buttonStyle(DeckButton()).keyboardShortcut("[", modifiers: .command).help("Back (⌘[)")
+            Spacer()
+        }
+        .padding(.horizontal, 24).padding(.vertical, 8).background(Theme.muted).hairline(.bottom)
+    }
+
+    private func name(_ place: Place?) -> String {
+        switch place {
+        case .pull(let id): "#\(id.split(separator: "#").last ?? "")"
+        case .issue(_, let n): "#\(n)"
+        case .commit(_, let sha): String(sha.prefix(7))
+        case .run(let id): store.run(id)?.name ?? "Run"
+        case .file(_, _, let path): String(path.split(separator: "/").last ?? "File")
+        case .release: "Release"
+        case nil: "Back"
+        }
     }
 }
 
@@ -40,20 +82,40 @@ private struct FailureLine: View {
 
 // MARK: - Pull request
 
-private struct PullDetailView: View {
+private struct PullPage: View {
     @Environment(DeckStore.self) private var store
     let pull: PullRequest
-
-    private func branchPage(_ branch: String) -> URL? { store.repos[pull.repoID]?.webURL.appending(path: "tree/\(branch)") }
+    @State private var newTitle: String?
 
     var body: some View {
         VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .top, spacing: 8) {
+            header.padding(.horizontal, 24).padding(.top, 16).padding(.bottom, 12)
+            ReadinessBar(pull: pull).padding(.horizontal, 24).padding(.bottom, 10)
+            tabs
+            switch store.pullTab {
+            case .conversation: conversation
+            case .commits: PullCommits(pull: pull)
+            case .files:
+                let key = "files|\(pull.id)"
+                if let files = store.shelf.files[key] { FilesView(files: files, pull: pull) } else { Waiting(key: key) { store.refresh() } }
+            }
+        }
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 8) {
+                if let newTitle {
+                    TextField("Title", text: Binding { newTitle } set: { self.newTitle = $0 }).textFieldStyle(.plain).font(.system(size: 18, weight: .semibold))
+                        .padding(.horizontal, 8).frame(height: 30).overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.accent) }
+                        .onSubmit(saveTitle).onExitCommand { self.newTitle = nil }
+                    Button("Save", action: saveTitle).buttonStyle(DeckButton(kind: .go))
+                    Button("Cancel") { self.newTitle = nil }.buttonStyle(DeckButton())
+                } else {
                     (Text(pull.title) + Text(" #\(String(pull.number))").foregroundStyle(Theme.secondary).fontWeight(.regular))
                         .font(.system(size: 20, weight: .semibold)).lineLimit(3).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    Button { NSWorkspace.shared.open(pull.webURL) } label: { HStack(spacing: 6) { IconView(icon: .external, size: 14); Text("Open on GitHub") } }.buttonStyle(DeckButton())
+                    IconButton(icon: .pencil, help: "Edit title") { newTitle = pull.title }
                     if pull.state.isOpen {
                         let busy = store.isPending("close|\(pull.id)")
                         Button { store.askClose(pull) } label: {
@@ -64,62 +126,124 @@ private struct PullDetailView: View {
                     Menu { PullMenu(pull: pull) } label: { IconView(icon: .more) }
                         .menuStyle(.button).buttonStyle(DeckButton()).menuIndicator(.hidden).fixedSize().help("More actions")
                 }
-                HStack(spacing: 10) {
-                    HStack(spacing: 6) { IconView(icon: pull.state.icon, size: 14); Text(pull.state.label).fontWeight(.medium) }
-                        .foregroundStyle(.white).padding(.horizontal, 10).frame(height: 26).background(pull.state.fill, in: Capsule())
-                    HStack(spacing: 8) {
-                        // A finished pull request's branch is often deleted, so only an open one links to it.
-                        CodeLink(text: pull.branch, url: pull.state.isOpen ? branchPage(pull.branch) : nil, help: "Open this branch on GitHub", copies: "Copy Branch Name").truncationMode(.middle)
-                        Text("into")
-                        CodeLink(text: pull.base, url: branchPage(pull.base), help: "Open this branch on GitHub", copies: "Copy Branch Name")
-                    }
-                    Spacer(minLength: 8)
-                    if let d = store.details[pull.id] {
-                        HStack(spacing: 5) {
-                            Text("\(d.changedFiles) \(d.changedFiles == 1 ? "file" : "files")")
-                            Text("+\(d.additions)").foregroundStyle(Theme.green).fontWeight(.medium)
-                            Text("−\(d.deletions)").foregroundStyle(Theme.red).fontWeight(.medium)
-                        }
-                        .monospacedDigit().fixedSize()
-                    }
+            }
+            HStack(spacing: 10) {
+                HStack(spacing: 6) { IconView(icon: pull.state.icon, size: 14); Text(pull.state.label).fontWeight(.medium) }
+                    .foregroundStyle(.white).padding(.horizontal, 10).frame(height: 26).background(pull.state.fill, in: Capsule())
+                HStack(spacing: 8) {
+                    // A finished pull request's branch is often deleted, so only an open one leads to it.
+                    CodeLink(text: pull.branch, isOn: pull.state.isOpen, help: "Show this branch’s code", copies: "Copy Branch Name") { browse(pull.branch) }.truncationMode(.middle)
+                    Text("into")
+                    CodeLink(text: pull.base, help: "Show this branch’s code", copies: "Copy Branch Name") { browse(pull.base) }
                 }
-                .foregroundStyle(Theme.secondary)
+                Spacer(minLength: 8)
+                if let d = store.details[pull.id] {
+                    HStack(spacing: 5) {
+                        Text("+\(d.additions)").foregroundStyle(Theme.green).fontWeight(.medium)
+                        Text("−\(d.deletions)").foregroundStyle(Theme.red).fontWeight(.medium)
+                    }
+                    .monospacedDigit().fixedSize()
+                }
             }
-            .padding(.horizontal, 24).padding(.top, 16).padding(.bottom, 14)
-
-            ReadinessBar(pull: pull).padding(.horizontal, 24).padding(.bottom, 14)
-
-            HStack(spacing: 0) {
-                Activity(pull: pull).frame(maxWidth: .infinity)
-                Rectangle().fill(Theme.hairline).frame(width: 1)
-                ActionsColumn(pull: pull).frame(width: 340)
-            }
-            .frame(maxHeight: .infinity).hairline(.top)
+            .foregroundStyle(Theme.secondary)
         }
+    }
+
+    private func saveTitle() {
+        if let newTitle, newTitle != pull.title { store.rename(newTitle, pull.number, in: pull.repoID) }
+        newTitle = nil
+    }
+
+    private func browse(_ branch: String) {
+        store.go(.code, in: pull.repoID)
+        store.show(branch: branch, of: pull.repoID)
+    }
+
+    private var tabs: some View {
+        HStack(spacing: 2) {
+            tab(.conversation, .comment, "Conversation", nil)
+            tab(.commits, .commit, "Commits", store.shelf.commits["commits|\(pull.id)"]?.count)
+            tab(.files, .file, "Files changed", store.details[pull.id]?.changedFiles)
+            Spacer()
+            if pull.state.isOpen {
+                let waiting = store.shelf.drafts[pull.id]?.count ?? 0
+                Button(store.isPending("review|\(pull.id)") ? "Sending…" : waiting > 0 ? "Submit Review (\(waiting))…" : "Review…") { store.compose = .review(pull) }
+                    .buttonStyle(DeckButton(kind: waiting > 0 ? .go : .plain)).padding(.bottom, 6)
+            }
+        }
+        .padding(.horizontal, 16).padding(.trailing, 8).hairline(.bottom)
+    }
+
+    private func tab(_ tab: PullTab, _ icon: Icon, _ title: String, _ count: Int?) -> some View {
+        UnderlineTab(title: title, icon: icon, count: count, isOn: store.pullTab == tab) { store.pullTab = tab; store.refresh() }
+    }
+
+    private var conversation: some View {
+        let d = store.details[pull.id]
+        return HStack(spacing: 0) {
+            ConversationView(repo: pull.repoID, number: pull.number, pull: pull, author: pull.author, login: pull.authorLogin, created: pull.createdAt, text: pull.body ?? "", html: d?.html, reactions: d?.reactions)
+                .frame(maxWidth: .infinity)
+            Rectangle().fill(Theme.hairline).frame(width: 1)
+            SideColumn(repo: pull.repoID, number: pull.number, pull: pull, labels: d?.labels ?? [], assignees: d?.assignees ?? []) { ActionsPart(pull: pull) }.frame(width: 300)
+        }
+        .frame(maxHeight: .infinity)
     }
 }
 
-/// Blue text in code type, such as a commit or a branch. Opens on GitHub.
-private struct CodeLink: View {
-    let text: String
-    let url: URL?
-    let help: String
-    let copies: String
-    var full: String?
+/// A tab with a line under it, as on GitHub.
+struct UnderlineTab: View {
+    let title: String
+    let icon: Icon
+    var count: Int?
+    let isOn: Bool
+    let action: () -> Void
     @State private var over = false
 
     var body: some View {
-        Button { if let url { NSWorkspace.shared.open(url) } } label: {
-            Text(text).font(.system(size: 12, design: .monospaced)).foregroundStyle(url == nil ? Theme.secondary : Theme.accent).underline(over && url != nil).lineLimit(1).contentShape(Rectangle())
+        Button(action: action) {
+            HStack(spacing: 7) {
+                IconView(icon: icon, size: 14).foregroundStyle(Theme.secondary)
+                Text(title).fontWeight(isOn ? .semibold : .regular).lineLimit(1).fixedSize()
+                if let count, count > 0 { Text("\(count)").font(.system(size: 11, weight: .medium)).monospacedDigit().padding(.horizontal, 6).frame(minWidth: 20).frame(height: 18).background(Theme.selection, in: Capsule()) }
+            }
+            .padding(.horizontal, 8).frame(height: 28).background(over ? Theme.hover : .clear, in: RoundedRectangle(cornerRadius: 6)).padding(.vertical, 6)
+            .overlay(alignment: .bottom) { if isOn { Rectangle().fill(Theme.tabLine).frame(height: 2) } }
+            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain).disabled(url == nil)
-        .onHover { over = $0; if url != nil { if $0 { NSCursor.pointingHand.push() } else { NSCursor.pop() } } }
-        .onDisappear { if over, url != nil { NSCursor.pop() } }
-        .help(url == nil ? "" : help)
-        .contextMenu {
-            if let url { Button("Open on GitHub") { NSWorkspace.shared.open(url) } }
-            Button(copies) { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(full ?? text, forType: .string) }
+        .buttonStyle(.plain).onHover { over = $0 }.accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+private struct PullCommits: View {
+    @Environment(DeckStore.self) private var store
+    let pull: PullRequest
+
+    var body: some View {
+        let key = "commits|\(pull.id)"
+        if let commits = store.shelf.commits[key] {
+            ScrollView {
+                VStack(spacing: 0) { ForEach(commits.reversed()) { c in CommitRow(commit: c) { store.push(.commit(pull.repoID, c.sha)) } } }
+                    .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.border) }.clipShape(RoundedRectangle(cornerRadius: 8)).padding(24)
+            }
+        } else { Waiting(key: key) { store.refresh() } }
+    }
+}
+
+/// Blue text in code type, such as a branch.
+private struct CodeLink: View {
+    let text: String
+    var isOn = true
+    let help: String
+    let copies: String
+    let action: () -> Void
+    @State private var over = false
+
+    var body: some View {
+        Button(action: action) {
+            Text(text).font(.system(size: 12, design: .monospaced)).foregroundStyle(isOn ? Theme.accent : Theme.secondary).underline(over && isOn).lineLimit(1).contentShape(Rectangle())
         }
+        .buttonStyle(.plain).disabled(!isOn).onHover { over = $0 }.help(isOn ? help : "")
+        .contextMenu { Button(copies) { copy(text) } }
     }
 }
 
@@ -139,6 +263,7 @@ private struct ReadinessBar: View {
             }
             .foregroundStyle(Theme.secondary).lineLimit(1)
             Spacer(minLength: 8)
+            if behind(state) { pending("Update Branch", busy: "Updating…", keys: ["update|\(pull.id)"]) { store.updateBranch(pull) } }
             button(state)
         }
         .padding(.leading, 14).padding(.trailing, 8).frame(minHeight: 44)
@@ -149,6 +274,9 @@ private struct ReadinessBar: View {
 
     private struct Face { var icon: Icon; var color: Color; var wash: Color; var border: Color; var title: String; var detail = "" }
 
+    /// The base has commits this branch does not have yet.
+    private func behind(_ state: Readiness) -> Bool { pull.state.isOpen && store.details[pull.id]?.mergeableState == "behind" }
+
     private var auto: Bool { store.details[pull.id]?.autoMerge ?? false }
 
     private func face(_ state: Readiness) -> Face {
@@ -158,7 +286,7 @@ private struct ReadinessBar: View {
         case .draft: Face(icon: .draft, color: Theme.secondary, wash: Theme.muted, border: Theme.hairline, title: "Draft", detail: "Not ready for review yet")
         case .failing(let n, let ok): Face(icon: .failed, color: Theme.red, wash: Theme.redWash, border: Theme.red, title: n == 1 ? "1 check failed" : "\(n) checks failed", detail: "\(ok) passed")
         case .running(let n): Face(icon: .sync, color: Theme.amber, wash: Theme.amberWash, border: Theme.amber, title: auto ? "Merges when checks pass" : n == 1 ? "1 check left" : "\(n) checks left")
-        case .conflicts: Face(icon: .alert, color: Theme.red, wash: Theme.redWash, border: Theme.red, title: "Conflicts with \(pull.base)", detail: "Ask \(pull.author) to update the branch")
+        case .conflicts: Face(icon: .alert, color: Theme.red, wash: Theme.redWash, border: Theme.red, title: "Conflicts with \(pull.base)", detail: "The same lines changed on both branches")
         case .blocked: Face(icon: .lock, color: Theme.amber, wash: Theme.amberWash, border: Theme.amber, title: "Blocked by a branch rule", detail: "A review or a required check is missing")
         case .ready(let n): Face(icon: .passed, color: Theme.green, wash: Theme.greenWash, border: Theme.green, title: "Ready to merge", detail: n == 0 ? "This repository has no checks" : n == 1 ? "1 check passed" : "\(n) checks passed")
         }
@@ -183,8 +311,19 @@ private struct ReadinessBar: View {
         case .ready: pending("Merge Pull Request…", busy: "Merging…", keys: ["merge|\(pull.id)"], kind: .go) { store.askMerge(pull) }
         case .draft: pending("Mark Ready for Review", busy: "Updating…", keys: ["ready|\(pull.id)"]) { store.markReady(pull) }
         case .closed: pending("Reopen", busy: "Reopening…", keys: ["reopen|\(pull.id)"]) { store.reopen(pull) }
-        case .conflicts: Button("Resolve on GitHub") { NSWorkspace.shared.open(pull.webURL.appending(path: "conflicts")) }.buttonStyle(DeckButton())
-        case .merged: EmptyView()
+        case .conflicts:
+            Button("Ask \(pull.author) to Resolve") {
+                store.pullTab = .conversation
+                store.prefill = "\(pull.author == "Claude Code" ? "@claude" : pull.author == "Codex" ? "@codex" : "@\(pull.authorLogin)") please merge `\(pull.base)` into this branch and resolve the conflicts."
+            }
+            .buttonStyle(DeckButton()).help("Writes the comment for you to send")
+        case .merged:
+            HStack(spacing: 8) {
+                pending("Revert…", busy: "Creating…", keys: ["revert|\(pull.id)"]) { store.askRevert(pull) }
+                if !(store.timelines[pull.id] ?? []).contains(where: { $0.kind == .branchDeleted }), store.details[pull.id]?.headRepo == store.repos[pull.repoID]?.fullName {
+                    pending("Delete Branch…", busy: "Deleting…", keys: ["branch|\(pull.id)"]) { store.askDeleteBranch(pull) }
+                }
+            }
         }
     }
 
@@ -194,144 +333,43 @@ private struct ReadinessBar: View {
     }
 }
 
-// MARK: - Activity
-
-private struct Activity: View {
-    @Environment(DeckStore.self) private var store
-    let pull: PullRequest
-    @State private var draft = ""
-
-    private struct Entry: Identifiable {
-        var id: String; var date: Date; var icon: Icon; var tint: Color; var wash: Color
-        var who: String; var what: String; var text: String?; var sha: String?; var title: String?; var isLive = false
-    }
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                Text("Activity").fontWeight(.semibold).padding(.bottom, 12)
-                let list = entries
-                ForEach(list) { entry in
-                    row(entry, isLast: entry.id == list.last?.id).transition(.move(edge: .top).combined(with: .opacity))
-                }
-                if store.timelines[pull.id] == nil { ForEach(0..<3, id: \.self) { _ in Placeholder().frame(height: 44) } }
-            }
-            .padding(.horizontal, 24).padding(.top, 14).padding(.bottom, 20)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) { composer }
-    }
-
-    private var composer: some View {
-        let busy = store.isPending("comment|\(pull.id)")
-        return HStack(spacing: 8) {
-            TextField("Comment, or tell the agent what to change", text: $draft, axis: .vertical).textFieldStyle(.plain).lineLimit(1...5)
-                .padding(.horizontal, 10).padding(.vertical, 6)
-                .background(Theme.canvas, in: RoundedRectangle(cornerRadius: 6)).overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.border) }
-            Button(busy ? "Sending…" : "Comment") { store.comment(draft, on: pull) { draft = "" } }
-                .buttonStyle(DeckButton()).disabled(busy || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                .keyboardShortcut(.return, modifiers: .command).help("Comment (⌘↩)")
-        }
-        .padding(.horizontal, 24).padding(.vertical, 10).background(Theme.canvas).hairline(.top)
-    }
-
-    private var entries: [Entry] {
-        var list = (store.timelines[pull.id] ?? []).map { item in
-            let approved = item.kind == .approved
-            return Entry(
-                id: item.id, date: item.date, icon: icon(item.kind), tint: approved ? .white : Theme.secondary, wash: approved ? Theme.greenFill : Theme.control,
-                who: store.accounts.contains { $0.login == item.actor } ? "You" : item.actor, what: item.action, text: item.kind == .commit ? nil : item.text, sha: item.kind == .commit ? item.sha : nil, title: item.kind == .commit ? item.text : nil
-            )
-        }
-        for run in store.runs(for: pull) {
-            let jobs = store.jobs[run.id] ?? []
-            let look = run.state.look
-            let what: String = switch run.state {
-            case .waiting: "is waiting to start"
-            case .running: "is running, \(jobs.filter { !$0.state.isLive }.count) of \(jobs.count) jobs done"
-            case .passed: "passed in \(Clock.length(run.duration ?? 0))"
-            case .failed: "failed after \(Clock.length(run.duration ?? 0))"
-            case .skipped: "was skipped"
-            case .cancelled: "was cancelled"
-            }
-            list.append(Entry(id: run.id, date: run.state.isLive ? .distantFuture : run.updatedAt, icon: look.icon, tint: look.color, wash: look.wash, who: run.name, what: what, isLive: run.state == .running))
-            if run.state == .running {
-                for job in jobs where job.state == .passed {
-                    list.append(Entry(id: "job\(job.id)", date: job.completedAt ?? run.startedAt, icon: .check, tint: Theme.green, wash: Theme.greenWash, who: job.name, what: "passed in \(Clock.length(job.duration(at: store.now) ?? 0))"))
-                }
-            }
-        }
-        return list.sorted { $0.date > $1.date }
-    }
-
-    private func icon(_ kind: TimelineItem.Kind) -> Icon {
-        switch kind {
-        case .opened, .reopened, .ready, .other: .pull
-        case .commit, .forcePush: .commit
-        case .comment: .comment
-        case .approved: .check
-        case .changesRequested, .reviewed: .review
-        case .merged: .merged
-        case .closed: .closed
-        }
-    }
-
-    private func row(_ e: Entry, isLast: Bool) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            VStack(spacing: 0) {
-                ZStack {
-                    Circle().fill(e.wash)
-                    if e.isLive { RunningIcon(size: 14) } else { IconView(icon: e.icon, size: 14).foregroundStyle(e.tint) }
-                }
-                .frame(width: 26, height: 26)
-                if !isLast { Rectangle().fill(Theme.hairline).frame(width: 2).frame(minHeight: 10, maxHeight: .infinity) }
-            }
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    (Text(e.who).fontWeight(.semibold) + Text(" \(e.what)").foregroundStyle(Theme.secondary)).fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 4)
-                    Text(e.date == .distantFuture ? "now" : Clock.ago(e.date, now: store.now)).caption().monospacedDigit()
-                }
-                if let sha = e.sha {
-                    HStack(spacing: 8) {
-                        CodeLink(text: String(sha.prefix(7)), url: pull.webURL.appending(path: "commits/\(sha)"), help: "Open this commit on GitHub", copies: "Copy Commit ID", full: sha)
-                        Text(e.title ?? "").font(.system(size: 12)).lineLimit(1).textSelection(.enabled)
-                    }
-                }
-                if let text = e.text { CommentBody(text: text) }
-            }
-            .padding(.top, 4).padding(.bottom, 14)
-        }
-    }
-}
-
 // MARK: - Actions
 
-private struct ActionsColumn: View {
+private struct ActionsPart: View {
     @Environment(DeckStore.self) private var store
     let pull: PullRequest
+    @State private var opened: Set<Int> = []
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                Text("Actions").fontWeight(.semibold).padding(.bottom, -6)
-                let runs = store.runs(for: pull), other = store.external[pull.id] ?? []
-                ForEach(runs) { RunCard(run: $0) }
-                if !other.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Other checks").fontWeight(.medium).padding(.bottom, -2).frame(maxWidth: .infinity, alignment: .leading)
-                        ForEach(other) { check in
-                            Button { if let url = check.webURL { NSWorkspace.shared.open(url) } } label: {
-                                HStack(spacing: 8) { StateIcon(state: check.state); Text(check.name).lineLimit(1); Spacer(); Text(check.app).caption().lineLimit(1) }.contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
+        VStack(alignment: .leading, spacing: 18) {
+            Text("Actions").fontWeight(.semibold).padding(.bottom, -6)
+            let runs = store.runs(for: pull), other = store.external[pull.id] ?? []
+            ForEach(runs) { RunCard(run: $0) }
+            if !other.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Other checks").fontWeight(.medium).padding(.bottom, -2)
+                    ForEach(other) { check($0) }
                 }
-                if runs.isEmpty && other.isEmpty { Text("No workflow ran for the latest commit.").foregroundStyle(Theme.secondary) }
             }
-            .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 20)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            if runs.isEmpty && other.isEmpty { Text("No workflow ran for the latest commit.").foregroundStyle(Theme.secondary) }
+        }
+    }
+
+    /// A check from another service opens in place and shows what that service reported.
+    private func check(_ check: ExternalCheck) -> some View {
+        let isOpen = opened.contains(check.id)
+        return VStack(alignment: .leading, spacing: 8) {
+            Button { Motion.run(Motion.quick) { if !opened.insert(check.id).inserted { opened.remove(check.id) } } } label: {
+                HStack(spacing: 8) { StateIcon(state: check.state); Text(check.name).lineLimit(1); Spacer(); IconView(icon: .chevron, size: 11).foregroundStyle(Theme.secondary).rotationEffect(.degrees(isOpen ? 0 : -90)) }.contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).help(check.app)
+            if isOpen {
+                VStack(alignment: .leading, spacing: 8) {
+                    if let title = check.title, !title.isEmpty { Text(title).fontWeight(.medium) }
+                    if let words = check.summary, !words.isEmpty { FoldingText(text: words, limit: 400) } else { Text("\(check.app) reported no details.").foregroundStyle(Theme.secondary) }
+                }
+                .padding(10).frame(maxWidth: .infinity, alignment: .leading).background(Theme.muted, in: RoundedRectangle(cornerRadius: 6))
+            }
         }
     }
 }
@@ -343,11 +381,11 @@ private struct RunCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
-                Text(run.name).fontWeight(.medium).lineLimit(1)
+                Button { store.push(.run(run.id)) } label: { Text(run.name).fontWeight(.medium).lineLimit(1).contentShape(Rectangle()) }.buttonStyle(.plain).help("Show jobs and logs")
                 Spacer(minLength: 4)
                 Ticking(isLive: run.state.isLive) { Text(time($0)).caption().monospacedDigit() }
                 Menu {
-                    Button("Open on GitHub") { NSWorkspace.shared.open(run.webURL) }
+                    Button("Show Jobs and Logs") { store.push(.run(run.id)) }
                     if run.state.isLive { Button("Stop Run…", role: .destructive) { store.askCancel(run) } }
                     if run.state == .failed { Button("Re-run Failed Jobs") { store.rerunFailed(run) } }
                 } label: { IconView(icon: .more, size: 14).foregroundStyle(Theme.secondary) }
@@ -376,7 +414,7 @@ private struct JobRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Button { if let url = job.webURL { NSWorkspace.shared.open(url) } } label: {
+            Button { store.push(.run(run.id)) } label: {
                 HStack(spacing: 8) {
                     StateIcon(state: job.state)
                     Text(job.name).lineLimit(1).truncationMode(.middle).foregroundStyle(job.state == .waiting ? Theme.secondary : Theme.text)
@@ -387,7 +425,7 @@ private struct JobRow: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain).help("Open the log on GitHub")
+            .buttonStyle(.plain).help("Show the log")
 
             if job.state == .running, !job.steps.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
@@ -407,7 +445,7 @@ private struct JobRow: View {
                         let busy = store.isPending("rerun|\(run.id)")
                         Button { store.rerun(job, in: run) } label: { HStack(spacing: 6) { IconView(icon: .sync, size: 14); Text(busy ? "Starting…" : "Re-run Job") } }
                             .buttonStyle(DeckButton()).disabled(busy)
-                        Button("Open Log") { if let url = job.webURL { NSWorkspace.shared.open(url) } }.buttonStyle(DeckButton())
+                        Button("Full Log") { store.push(.run(run.id)) }.buttonStyle(DeckButton())
                     }
                 }
                 .padding(10).frame(maxWidth: .infinity, alignment: .leading)
@@ -475,9 +513,8 @@ private struct InsightDetail: View {
                     if let fix = insight.fix {
                         let busy = store.isPending("fix|\(insight.id)")
                         Button(busy ? "Working…" : "\(fix.action)…") { store.askFix(insight) }.buttonStyle(DeckButton(kind: fix.isDestructive ? .risk : .go)).disabled(busy)
-                        Button("Open on GitHub") { NSWorkspace.shared.open(insight.page) }.buttonStyle(DeckButton())
                     } else {
-                        Button("Open on GitHub") { NSWorkspace.shared.open(insight.page) }.buttonStyle(DeckButton(kind: .go))
+                        Button("Open Settings on GitHub") { NSWorkspace.shared.open(insight.page) }.buttonStyle(DeckButton(kind: .go))
                         let busy = store.checking.contains(insight.repoID)
                         Button(busy ? "Checking…" : "Check Again") { store.recheck(insight) }.buttonStyle(DeckButton()).disabled(busy)
                     }

@@ -25,8 +25,9 @@ enum SampleData {
         ], usual: 362)
         b.timeline(wake, [
             .init(id: "c2", kind: .commit, actor: "Claude Code", date: b.ago(271), text: "Keep the backoff counter across short sleeps", sha: "a41c9e2"),
-            .init(id: "r1", kind: .comment, actor: "Codex", date: b.ago(840), text: "Backoff resets on every wake, so a laptop that naps twice a minute never leaves the 1 s delay."),
-            .init(id: "r2", kind: .changesRequested, actor: "avery-lane", date: b.ago(2520), text: "Works with the lid open. Test lid close on battery too."),
+            .init(id: "r1", kind: .comment, actor: "Codex", date: b.ago(840), text: "Backoff resets on every wake, so a laptop that naps twice a minute never leaves the 1 s delay.", login: "chatgpt-codex-connector[bot]", commentID: 70),
+            .init(id: "r3", kind: .reviewed, actor: "Codex", date: b.ago(835), login: "chatgpt-codex-connector[bot]", commentID: 71),
+            .init(id: "r2", kind: .changesRequested, actor: "avery-lane", date: b.ago(2520), text: "Works with the lid open. Test lid close on battery too.", login: "avery-lane", commentID: 72),
             .init(id: "c1", kind: .commit, actor: "Claude Code", date: b.ago(4100), text: "Reopen the socket when the system wakes", sha: "7be02d1"),
         ])
         let logs = b.pull(tide, 215, "Stream logs over the existing socket", "claude/log-stream", 9 * 3600, 906, 344, 22)
@@ -47,7 +48,7 @@ enum SampleData {
         ])
         b.timeline(resize, [
             .init(id: "c", kind: .commit, actor: "Codex", date: b.ago(228), text: "Round columns after scaling, not before", sha: "e8810f4"),
-            .init(id: "m", kind: .comment, actor: "Claude Code", date: b.ago(2900), text: SampleData.review),
+            .init(id: "m", kind: .comment, actor: "Claude Code", date: b.ago(2900), text: SampleData.review, login: "claude[bot]", commentID: 73),
         ])
         b.logText = "pane.rs:214 resize_splits_on_dpi_change\nassertion failed: cols == 120\n  left: 119, right: 120\nProcess completed with exit code 101."
         let tabs = b.pull(kiln, 92, "Restore tabs after a restart", "claude/restore-tabs", 7 * 3600, 264, 12, 8)
@@ -81,6 +82,7 @@ enum SampleData {
         found(lamp) { $0.files = ["readme.md", "security.md"]; $0.deletesMergedBranches = false }
         found(site) { $0.orgRequiresTwoFactor = false }
 
+        fillShelf(store, now: now, wake: wake, resize: resize, tide: tide, kiln: kiln)
         store.selectedRepo = tide.id
         store.selectedPull = wake.id
     }
@@ -117,7 +119,6 @@ enum SampleData {
             )
             open[repo.id, default: []].append(p)
             details[p.id] = PullDetail(additions: add, deletions: del, changedFiles: files, mergeable: true, mergeableState: "clean", autoMerge: false)
-            lines[p.id] = [TimelineItem(id: "opened", kind: .opened, actor: p.author, date: p.createdAt)]
             return p
         }
 
@@ -130,13 +131,12 @@ enum SampleData {
             closed[repo.id, default: []].append(p)
             lines[p.id] = [
                 TimelineItem(id: "end", kind: state == .merged ? .merged : .closed, actor: "avery-lane", date: ago(age)),
-                TimelineItem(id: "opened", kind: .opened, actor: p.author, date: p.createdAt),
             ]
             return p
         }
 
         mutating func timeline(_ pull: PullRequest, _ items: [TimelineItem]) {
-            lines[pull.id] = (items + (lines[pull.id] ?? [])).sorted { $0.date > $1.date }
+            lines[pull.id] = (items + (lines[pull.id] ?? [])).sorted { $0.date < $1.date }
         }
 
         /// `start` is seconds ago. No length means it is still running; no start means it waits.

@@ -90,6 +90,8 @@ struct DeckCommands: Commands {
         CommandGroup(before: .toolbar) {
             Button("Open Pull Requests") { store.showsLive = false; store.show(.open) }
             Button("Past Pull Requests") { store.showsLive = false; store.show(.past) }
+            ForEach(RepoSection.allCases.dropFirst().dropLast()) { s in Button(s.title) { store.go(s) } }
+            Button("Back") { store.back() }.disabled(store.trail.isEmpty)
             Button("Insights") { store.showAllInsights() }.keyboardShortcut("i", modifiers: [.command, .shift])
             Button(store.showsLive ? "Hide Live View" : "Show Live View") { Motion.run(Motion.enter) { store.showsLive.toggle() } }.keyboardShortcut("l")
             Divider()

@@ -209,7 +209,7 @@ extension DeckStore {
             for gone in oldPulls where !still.contains(gone.number) { try? await settle(gone, repo, client) }
         }
         try await refreshJobs(repo, client)
-        if repo.id == selectedRepo, isWindowVisible, let currentPull, currentPull.repoID == repo.id { await loadDetail(currentPull, repo, client) }
+        if repo.id == selectedRepo, isWindowVisible { refresh() }
         save()
     }
 
@@ -255,8 +255,9 @@ extension DeckStore {
 
     func loadDetail(_ pull: PullRequest, _ repo: Repo, _ client: GitHubClient) async {
         if let answer = try? await client.pull(repo, pull.number), details[pull.id] != answer.1 { details[pull.id] = answer.1 }
-        if let items = try? await client.timeline(repo, pull), timelines[pull.id] != items {
-            Motion.run(Motion.enter) { timelines[pull.id] = items }
+        if let talk = try? await client.conversation(repo, pull.number, isPull: true, commitAuthor: pull.author) {
+            if timelines[pull.id] != talk.items { Motion.run(Motion.enter) { timelines[pull.id] = talk.items } }
+            if shelf.reviewers[pull.id] != talk.reviewers { shelf.reviewers[pull.id] = talk.reviewers }
         }
         if let checks = try? await client.externalChecks(repo, sha: pull.headSHA), external[pull.id] != checks { external[pull.id] = checks }
         for run in runs(for: pull) {
@@ -273,7 +274,7 @@ extension DeckStore {
         guard !isDemo, let client = clients[repo.accountID], let answer = try? await client.pastPulls(repo) else { return }
         guard answer.changed || pastPulls[repo.id] == nil else { return }
         pastPulls[repo.id] = answer.value
-        if tab == .past, selectedRepo == repo.id, pull(selectedPull) == nil { selectedPull = answer.value.first?.id; refreshSelection() }
+        if tab == .past, selectedRepo == repo.id, pull(selectedPull) == nil { selectedPull = answer.value.first?.id; refresh() }
     }
 
     // MARK: Insights
@@ -287,7 +288,7 @@ extension DeckStore {
             checkedAt[repo.id] = Date()
             save()
         } catch let error as GitHubError {
-            if selectedRepo == repo.id, tab == .insights { failure = Failure(text: error.localizedDescription) { [weak self] in Task { await self?.checkInsights(repo) } } }
+            if selectedRepo == repo.id, section == .insights { failure = Failure(text: error.localizedDescription) { [weak self] in Task { await self?.checkInsights(repo) } } }
         } catch {}
     }
 
@@ -339,9 +340,10 @@ extension DeckStore {
             try? await Task.sleep(for: .seconds(2))
             guard !Task.isCancelled else { return }
             let live = Set(runs.values.flatMap { $0 }.map(\.id))
-            jobs = jobs.filter { live.contains($0.key) }
+            let kept = jobs.filter { live.contains($0.key) }
+            if jobs.count > kept.count + 60 { jobs = kept }
             let copy = Saved(
-                accounts: accounts, scope: scope, repos: Array(repos.values), openPulls: openPulls, pastPulls: pastPulls, runs: runs, jobs: jobs,
+                accounts: accounts, scope: scope, repos: Array(repos.values), openPulls: openPulls, pastPulls: pastPulls, runs: runs, jobs: kept,
                 insights: insights, checkedAt: checkedAt, ignored: ignored, events: events, readAt: readAt, selectedRepo: selectedRepo, selectedPull: selectedPull
             )
             await Task.detached(priority: .utility) { copy.write() }.value

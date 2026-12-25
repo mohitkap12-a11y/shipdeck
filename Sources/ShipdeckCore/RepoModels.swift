@@ -279,3 +279,35 @@ public enum GitHubPlace: Hashable, Sendable {
         }
     }
 }
+
+/// A repository's files by folder, folders first.
+public struct TreeIndex: Hashable, Sendable {
+    public var children: [String: [TreeItem]] = [:]
+    public var files: [String] = []
+
+    public init(_ items: [TreeItem]) {
+        for item in items {
+            children[item.path.split(separator: "/").dropLast().joined(separator: "/"), default: []].append(item)
+            if !item.isFolder { files.append(item.path) }
+        }
+        for key in children.keys { children[key]?.sort { $0.isFolder != $1.isFolder ? $0.isFolder : $0.name.localizedStandardCompare($1.name) == .orderedAscending } }
+    }
+
+    public var readme: String? { children[""]?.first { !$0.isFolder && $0.name.lowercased().hasPrefix("readme") }?.path }
+
+    /// Files whose path contains the letters in order. Hits in the name come first.
+    public func find(_ words: String, limit: Int = 200) -> [String] {
+        let want = Array(words.lowercased().filter { !$0.isWhitespace })
+        guard !want.isEmpty else { return [] }
+        var hits: [(String, Int)] = []
+        for path in files {
+            let lower = path.lowercased(), name = lower.split(separator: "/").last ?? ""
+            if name.contains(String(want)) { hits.append((path, name.hasPrefix(String(want)) ? 0 : 1)); continue }
+            if lower.contains(String(want)) { hits.append((path, 2)); continue }
+            var i = 0
+            for c in lower where i < want.count && c == want[i] { i += 1 }
+            if i == want.count { hits.append((path, 3)) }
+        }
+        return hits.sorted { ($0.1, $0.0.count, $0.0) < ($1.1, $1.0.count, $1.0) }.prefix(limit).map(\.0)
+    }
+}

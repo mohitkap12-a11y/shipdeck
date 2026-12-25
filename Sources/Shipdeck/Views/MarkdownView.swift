@@ -1,11 +1,14 @@
 import ShipdeckCore
 import SwiftUI
 
-/// A comment as GitHub shows it, drawn with native text. No web view, so a long thread still scrolls smoothly.
+/// Text from GitHub, drawn with native views. No web view, so a long thread still scrolls smoothly.
+/// GitHub's own rendering comes first; the Markdown source is read only while that is missing.
 struct MarkdownView: View {
     let blocks: [MarkdownBlock]
 
-    init(_ source: String) { blocks = Parsed.blocks(source) }
+    init(_ source: String, html: String? = nil) {
+        if let html, !html.isEmpty { blocks = Parsed.html(html) } else { blocks = Parsed.markdown(source) }
+    }
     fileprivate init(blocks: [MarkdownBlock]) { self.blocks = blocks }
 
     var body: some View {
@@ -16,36 +19,30 @@ struct MarkdownView: View {
     }
 }
 
-/// A comment in its box. Very long ones start folded, so one bot can't push everything else away.
-struct CommentBody: View {
+/// Words with a height limit: one very long comment must not push everything else away.
+struct FoldingText: View {
     let text: String
+    var html: String?
+    var limit: CGFloat = 900
     @State private var height: CGFloat = 0
     @State private var isOpen = false
-    private let limit: CGFloat = 360
 
     var body: some View {
-        let isLong = height > limit + 60
+        let isLong = height > limit + 120
         VStack(alignment: .leading, spacing: 0) {
-            MarkdownView(text)
+            MarkdownView(text, html: html)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 12).padding(.vertical, 10)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
                 .frame(height: isLong && !isOpen ? limit : nil, alignment: .top)
                 .clipped()
                 .contentShape(Rectangle())
             if isLong {
-                RowButton(radius: 0) { Motion.run(Motion.enter) { isOpen.toggle() } } label: {
-                    Text(isOpen ? "Show Less" : "Show All").fontWeight(.medium).foregroundStyle(Theme.accent).padding(.horizontal, 12).frame(height: 32)
+                Button { Motion.run(Motion.enter) { isOpen.toggle() } } label: {
+                    Text(isOpen ? "Show Less" : "Show All").fontWeight(.medium).foregroundStyle(Theme.accent).padding(.top, 10).contentShape(Rectangle())
                 }
-                .hairline(.top)
+                .buttonStyle(.plain)
             }
         }
-        .background(Theme.muted).clipShape(RoundedRectangle(cornerRadius: 8))
-        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.hairline) }
-        // Anyone can write a comment, so it may open web pages and mail, and nothing else on this Mac.
-        .environment(\.openURL, OpenURLAction { url in
-            ["https", "http", "mailto"].contains(url.scheme?.lowercased() ?? "") ? .systemAction : .discarded
-        })
     }
 }
 
@@ -55,9 +52,12 @@ private struct BlockView: View {
     var body: some View {
         switch block {
         case .heading(let level, let text):
-            words(text).font(.system(size: level == 1 ? 18 : level == 2 ? 16 : 14, weight: .semibold)).padding(.top, 4)
-        case .paragraph(let text):
-            words(text)
+            VStack(alignment: .leading, spacing: 6) {
+                words(text).font(.system(size: level == 1 ? 20 : level == 2 ? 17 : level == 3 ? 15 : 13, weight: .semibold))
+                if level < 3 { Rectangle().fill(Theme.hairline).frame(height: 1) }
+            }
+            .padding(.top, 4)
+        case .paragraph(let text): words(text)
         case .list(let items):
             VStack(alignment: .leading, spacing: 5) {
                 ForEach(Array(items.enumerated()), id: \.offset) { _, item in
@@ -70,23 +70,21 @@ private struct BlockView: View {
             }
         case .code(let text):
             ScrollView(.horizontal) {
-                Text(text).font(.system(size: 12, design: .monospaced)).lineSpacing(2).textSelection(.enabled).fixedSize().padding(10)
+                Text(Parsed.line(text)).font(.system(size: 12, design: .monospaced)).lineSpacing(2).textSelection(.enabled).fixedSize().padding(12)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.control, in: RoundedRectangle(cornerRadius: 6))
         case .quote(let inside):
             MarkdownView(blocks: inside).foregroundStyle(Theme.secondary).padding(.leading, 14)
                 .overlay(alignment: .leading) { Rectangle().fill(Theme.border).frame(width: 3) }
-        case .table(let header, let rows):
-            TableView(header: header, rows: rows)
-        case .details(let summary, let inside):
-            Details(summary: summary, inside: inside)
-        case .rule:
-            Rectangle().fill(Theme.border).frame(height: 1).padding(.vertical, 4)
+        case .table(let header, let rows): TableView(header: header, rows: rows)
+        case .details(let summary, let inside): Details(summary: summary, inside: inside)
+        case .pictures(let all): PictureRow(pictures: all)
+        case .rule: Rectangle().fill(Theme.border).frame(height: 1).padding(.vertical, 4)
         }
     }
 
-    private func words(_ text: String) -> some View {
+    private func words(_ text: Rich) -> some View {
         Text(Parsed.line(text)).lineSpacing(3).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
     }
 
@@ -100,14 +98,14 @@ private struct BlockView: View {
 }
 
 private struct TableView: View {
-    let header: [String]
-    let rows: [[String]]
+    let header: [Rich]
+    let rows: [[Rich]]
 
     var body: some View {
         Grid(alignment: .topLeading, horizontalSpacing: 0, verticalSpacing: 0) {
-            line(header, isHeader: true)
-            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                Rectangle().fill(Theme.border).frame(height: 1).gridCellUnsizedAxes(.horizontal)
+            if !header.isEmpty { line(header, isHeader: true) }
+            ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
+                if i > 0 || !header.isEmpty { Rectangle().fill(Theme.border).frame(height: 1).gridCellUnsizedAxes(.horizontal) }
                 line(row, isHeader: false)
             }
         }
@@ -115,7 +113,7 @@ private struct TableView: View {
         .clipShape(RoundedRectangle(cornerRadius: 6)).overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.border) }
     }
 
-    private func line(_ cells: [String], isHeader: Bool) -> some View {
+    private func line(_ cells: [Rich], isHeader: Bool) -> some View {
         GridRow {
             ForEach(Array(cells.enumerated()), id: \.offset) { i, cell in
                 Text(Parsed.line(cell)).fontWeight(isHeader ? .semibold : .regular).lineSpacing(3).textSelection(.enabled)
@@ -128,7 +126,7 @@ private struct TableView: View {
 }
 
 private struct Details: View {
-    let summary: String
+    let summary: Rich
     let inside: [MarkdownBlock]
     @State private var isOpen = false
 
@@ -147,24 +145,150 @@ private struct Details: View {
     }
 }
 
-/// Every comment is taken apart once. Scrolling and the clock redraw rows often.
-@MainActor
-private enum Parsed {
-    private static var allBlocks: [String: [MarkdownBlock]] = [:]
-    private static var allLines: [String: AttributedString] = [:]
+// MARK: - Pictures
 
-    static func blocks(_ source: String) -> [MarkdownBlock] {
-        if let hit = allBlocks[source] { return hit }
-        if allBlocks.count > 500 { allBlocks = [:] }
-        let made = Markdown.parse(source)
-        allBlocks[source] = made
+private struct PictureRow: View {
+    let pictures: [Picture]
+
+    var body: some View {
+        // Badges stand in a row, screenshots below each other.
+        if pictures.count > 1, pictures.allSatisfy({ ($0.width ?? 0) < 200 }) {
+            FlowRow(spacing: 6) { ForEach(Array(pictures.enumerated()), id: \.offset) { _, p in RemotePicture(picture: p) } }
+        } else {
+            VStack(alignment: .leading, spacing: 8) { ForEach(Array(pictures.enumerated()), id: \.offset) { _, p in RemotePicture(picture: p) } }
+        }
+    }
+}
+
+private struct RemotePicture: View {
+    @Environment(\.openURL) private var openURL
+    let picture: Picture
+    @State private var image: NSImage?
+    @State private var isGone = false
+
+    var body: some View {
+        Group {
+            if let image {
+                let width = picture.width.map { CGFloat($0) } ?? image.size.width
+                Image(nsImage: image).resizable().scaledToFit().frame(maxWidth: min(max(width, 1), 900), maxHeight: 700, alignment: .leading)
+                    .onTapGesture { openURL(picture.link ?? picture.url) }
+                    .help(picture.words)
+            } else if isGone {
+                HStack(spacing: 6) { IconView(icon: .eye, size: 14); Text(picture.words.isEmpty ? "Image" : picture.words) }.foregroundStyle(Theme.accent)
+                    .onTapGesture { openURL(picture.link ?? picture.url) }
+            } else {
+                RoundedRectangle(cornerRadius: 4).fill(Theme.hover).frame(width: min(CGFloat(picture.width ?? 90), 400), height: 20)
+            }
+        }
+        .accessibilityLabel(picture.words.isEmpty ? "Image" : picture.words)
+        .task(id: picture.url) {
+            if let hit = await Pictures.shared.image(picture.url) { image = hit } else { isGone = true }
+        }
+    }
+}
+
+/// Loads pictures from GitHub's own servers only. GitHub passes on pictures from elsewhere, so nobody else learns who reads.
+@MainActor
+final class Pictures {
+    static let shared = Pictures()
+    private let cache = NSCache<NSURL, NSImage>()
+    private let session: URLSession = {
+        let c = URLSessionConfiguration.ephemeral
+        c.timeoutIntervalForRequest = 20
+        return URLSession(configuration: c)
+    }()
+
+    func image(_ url: URL) async -> NSImage? {
+        guard url.scheme == "https", let host = url.host, host == "github.com" || host.hasSuffix(".githubusercontent.com") || host.hasSuffix(".githubassets.com") else { return nil }
+        if let hit = cache.object(forKey: url as NSURL) { return hit }
+        guard let (data, answer) = try? await session.data(from: url), (answer as? HTTPURLResponse)?.statusCode == 200, data.count < 20_000_000, let image = NSImage(data: data), image.size.width > 0 else { return nil }
+        cache.setObject(image, forKey: url as NSURL)
+        return image
+    }
+}
+
+/// Places views in a row and starts a new one when the width is used up.
+struct FlowRow: Layout {
+    var spacing: CGFloat = 6
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let places = arrange(proposal.width ?? .infinity, subviews)
+        return CGSize(width: places.map(\.maxX).max() ?? 0, height: places.map(\.maxY).max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (view, place) in zip(subviews, arrange(bounds.width, subviews)) {
+            view.place(at: CGPoint(x: bounds.minX + place.minX, y: bounds.minY + place.minY), proposal: ProposedViewSize(place.size))
+        }
+    }
+
+    private func arrange(_ width: CGFloat, _ subviews: Subviews) -> [CGRect] {
+        var out: [CGRect] = [], x: CGFloat = 0, y: CGFloat = 0, tall: CGFloat = 0
+        for view in subviews {
+            var size = view.sizeThatFits(.unspecified)
+            size.width = min(size.width, width)
+            if x > 0, x + size.width > width { x = 0; y += tall + spacing; tall = 0 }
+            out.append(CGRect(origin: CGPoint(x: x, y: y), size: size))
+            x += size.width + spacing
+            tall = max(tall, size.height)
+        }
+        return out
+    }
+}
+
+// MARK: - Cache
+
+/// Every text is taken apart once. Scrolling and the clock redraw rows often.
+@MainActor
+enum Parsed {
+    private static var blocks: [String: [MarkdownBlock]] = [:]
+    private static var lines: [Rich: AttributedString] = [:]
+
+    static func markdown(_ source: String) -> [MarkdownBlock] { keep("m" + source) { Markdown.parse(source) } }
+    static func html(_ source: String) -> [MarkdownBlock] { keep("h" + source) { HTMLReader.parse(source) } }
+
+    private static func keep(_ key: String, _ make: () -> [MarkdownBlock]) -> [MarkdownBlock] {
+        if let hit = blocks[key] { return hit }
+        if blocks.count > 500 { blocks = [:] }
+        let made = make()
+        blocks[key] = made
         return made
     }
 
-    static func line(_ text: String) -> AttributedString {
-        if let hit = allLines[text] { return hit }
-        if allLines.count > 4000 { allLines = [:] }
-        var made = (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text)
+    static func line(_ text: Rich) -> AttributedString {
+        if let hit = lines[text] { return hit }
+        if lines.count > 6000 { lines = [:] }
+        let made: AttributedString
+        switch text {
+        case .markdown(let source): made = read(source)
+        case .spans(let spans): made = join(spans)
+        }
+        lines[text] = made
+        return made
+    }
+
+    static func join(_ spans: [Span]) -> AttributedString {
+        var all = AttributedString()
+        for span in spans {
+            var part = AttributedString(span.text)
+            var intent: InlinePresentationIntent = []
+            if span.bold { intent.insert(.stronglyEmphasized) }
+            if span.italic { intent.insert(.emphasized) }
+            if span.strike { intent.insert(.strikethrough) }
+            if !intent.isEmpty { part.inlinePresentationIntent = intent }
+            if span.code {
+                part.font = .system(size: 12, design: .monospaced)
+                part.backgroundColor = Theme.control
+            }
+            if let tone = span.tone { part.foregroundColor = tone.color }
+            if let link = span.link { part.link = link; part.foregroundColor = Theme.accent }
+            all += part
+        }
+        return all
+    }
+
+    private static func read(_ source: String) -> AttributedString {
+        var made = (try? AttributedString(markdown: source, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(source)
         for run in made.runs {
             if run.inlinePresentationIntent?.contains(.code) == true {
                 made[run.range].font = .system(size: 12, design: .monospaced)
@@ -172,7 +296,19 @@ private enum Parsed {
             }
             if run.link != nil { made[run.range].foregroundColor = Theme.accent }
         }
-        allLines[text] = made
         return made
+    }
+}
+
+extension Span.Tone {
+    /// Primer's colors for code.
+    @MainActor var color: Color {
+        switch self {
+        case .keyword: Theme.codeKeyword
+        case .string: Theme.codeString
+        case .comment: Theme.secondary
+        case .constant: Theme.accent
+        case .name: Theme.purple
+        }
     }
 }

@@ -48,6 +48,26 @@ final class Snapshots {
             await pause(0.8)
             await take("failure-\(look)", window)
 
+            if look == "dark", let pull = store.openPulls.values.flatMap({ $0 }).first(where: { $0.number == 218 }) {
+                store.open(pull)
+                store.pullTab = .files
+                await pause(0.8)
+                await take("files-dark", window)
+                store.push(.commit(pull.repoID, "a41c9e2"))
+                await pause(0.8)
+                await take("commit-dark", window)
+                for (section, name) in [(RepoSection.issues, "issues"), (.code, "code"), (.commits, "commits"), (.actions, "actions"), (.releases, "releases")] {
+                    store.go(section)
+                    await pause(0.8)
+                    await take("\(name)-dark", window)
+                }
+                if let failed = store.openPulls.values.flatMap({ $0 }).first(where: { $0.number == 94 }), let run = store.runs(for: failed).first {
+                    store.push(.run(run.id))
+                    await pause(0.8)
+                    await take("run-dark", window)
+                }
+            }
+
             store.showsLive = true
             await pause(0.8)
             await take("live-\(look)", window)

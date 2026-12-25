@@ -13,7 +13,7 @@ extension DeckStore {
     func isPending(_ key: String) -> Bool { pending.contains(key) }
 
     /// Runs one change: blocks repeats, reports failure in words, then reads the truth back from GitHub.
-    private func perform(_ key: String, _ repo: Repo, _ work: @escaping (GitHubClient) async throws -> Void, demo: @escaping () -> Void = {}, after: (() async -> Void)? = nil) {
+    func perform(_ key: String, _ repo: Repo, _ work: @escaping (GitHubClient) async throws -> Void, demo: @escaping () -> Void = {}, after: (() async -> Void)? = nil) {
         guard pending.insert(key).inserted else { return }
         failure = nil
         Task {
@@ -80,11 +80,6 @@ extension DeckStore {
         perform("ready|\(pull.id)", repo, { try await $0.markReady(pull) })
     }
 
-    func approve(_ pull: PullRequest) {
-        guard let repo = repo(of: pull) else { return }
-        perform("approve|\(pull.id)", repo, { try await $0.approve(repo, pull) })
-    }
-
     func askClose(_ pull: PullRequest) {
         guard let repo = repo(of: pull) else { return }
         confirmation = Confirmation(
@@ -98,16 +93,6 @@ extension DeckStore {
     func reopen(_ pull: PullRequest) {
         guard let repo = repo(of: pull) else { return }
         perform("reopen|\(pull.id)", repo, { try await $0.setPull(repo, pull.number, open: true) }, after: { [weak self] in await self?.loadPast(repo) })
-    }
-
-    /// Returns false when there was nothing to send, so the text stays in the box.
-    func comment(_ text: String, on pull: PullRequest, sent: @escaping () -> Void) {
-        let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !words.isEmpty, let repo = repo(of: pull) else { return }
-        perform("comment|\(pull.id)", repo, { client in
-            try await client.comment(repo, pull.number, text: words)
-            await MainActor.run { sent() }
-        }, demo: sent)
     }
 
     // MARK: Actions
@@ -141,7 +126,7 @@ extension DeckStore {
         ) { [weak self] in
             guard let self else { return }
             perform("fix|\(insight.id)", repo, { client in
-                if let url = try await client.apply(fix, to: repo) { await MainActor.run { _ = NSWorkspace.shared.open(url) } }
+                if let url = try await client.apply(fix, to: repo) { await MainActor.run { [weak self] in _ = self?.follow(url) } }
             }, demo: { [weak self] in self?.insights[repo.id]?.removeAll { $0.id == insight.id } }, after: { [weak self] in await self?.checkInsights(repo) })
         }
     }
@@ -166,6 +151,7 @@ extension DeckStore {
         pastPulls[pull.repoID, default: []].insert(done, at: 0)
         tab = .past
         selectedPull = done.id
+        shelf.pulls[done.id] = done
     }
 
     private func demoRerun(_ run: WorkflowRun) {

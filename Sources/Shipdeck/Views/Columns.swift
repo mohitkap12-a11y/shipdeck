@@ -108,10 +108,10 @@ private struct RepoRow: View {
         }
         .help(repo.fullName)
         .contextMenu {
-            Button("Open on GitHub") { NSWorkspace.shared.open(repo.webURL) }
-            Button("Copy Link") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(repo.webURL.absoluteString, forType: .string) }
+            ForEach(RepoSection.allCases) { s in Button(s.title) { store.go(s, in: repo.id) } }
             Divider()
-            Button("Show Insights") { store.select(repo: repo.id); store.show(.insights) }
+            Button("Copy Link") { copy(repo.webURL.absoluteString) }
+            Button("Open on GitHub") { NSWorkspace.shared.open(repo.webURL) }
         }
     }
 
@@ -133,20 +133,18 @@ struct PullColumn: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.system(size: 14, weight: .semibold)).lineLimit(1).frame(height: 28)
-                if !store.showsAllInsights, let repo = store.selectedRepo {
-                    TabPicker(items: [
-                        (.open, "Open", store.openPulls[repo]?.count), (.past, "Past", store.pastPulls[repo].map(\.count)), (.insights, "Insights", store.insightCount(repo)),
-                    ])
-                }
+            HStack(spacing: 8) {
+                if !store.showsAllInsights, store.section == .pulls, let repo = store.selectedRepo {
+                    TabPicker(items: [(.open, "Open", store.openPulls[repo]?.count), (.past, "Past", store.pastPulls[repo].map(\.count))])
+                    Button("New…") { store.compose = .pull }.buttonStyle(DeckButton()).help("New pull request")
+                } else { Text(title).font(.system(size: 14, weight: .semibold)).lineLimit(1).frame(height: 28) }
             }
-            .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 12)
+            .padding(.horizontal, 16).padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading).hairline(.bottom)
 
             ScrollView {
                 LazyVStack(spacing: 0) {
-                    if store.showsAllInsights || store.tab == .insights { InsightRows() } else { pulls }
+                    if store.showsAllInsights || store.section == .insights { InsightRows() } else { pulls }
                 }
             }
         }
@@ -157,7 +155,7 @@ struct PullColumn: View {
     }
 
     private var title: String {
-        guard store.showsAllInsights else { return store.currentRepo?.name ?? "" }
+        guard store.showsAllInsights else { return "Insights" }
         return "Insights, " + (store.scope.flatMap { id in store.accounts.first { $0.id == id }?.login } ?? "all accounts")
     }
 
@@ -270,24 +268,21 @@ struct PullMenu: View {
     let pull: PullRequest
 
     var body: some View {
-        Button("Open on GitHub") { NSWorkspace.shared.open(pull.webURL) }
         Button("Copy Link") { copy(pull.webURL.absoluteString) }
         Button("Copy Branch Name") { copy(pull.branch) }
         if pull.state.isOpen {
             Divider()
-            // GitHub does not let you approve your own pull request.
-            if !store.accounts.contains(where: { $0.login == pull.authorLogin }) { Button("Approve") { store.approve(pull) } }
-            if pull.state == .draft { Button("Mark Ready for Review") { store.markReady(pull) } }
+            Button("Review…") { store.compose = .review(pull) }
+            Button("Update Branch") { store.updateBranch(pull) }
+            if pull.state == .draft { Button("Mark Ready for Review") { store.markReady(pull) } } else { Button("Convert to Draft") { store.convertToDraft(pull) } }
             Button("Close Pull Request…", role: .destructive) { store.askClose(pull) }
         } else if pull.state == .closed {
             Divider()
             Button("Reopen Pull Request") { store.reopen(pull) }
+            Button("Delete Branch…", role: .destructive) { store.askDeleteBranch(pull) }
         }
-    }
-
-    private func copy(_ text: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+        Divider()
+        Button("Open on GitHub") { NSWorkspace.shared.open(pull.webURL) }
     }
 }
 

@@ -22,9 +22,17 @@ struct DeckWindow: View {
                         HStack(spacing: 0) {
                             RepoList(filterFocused: $filterFocused).frame(width: repoWidth)
                             Splitter(width: $repoWidth, range: 210...380)
-                            PullColumn().frame(width: pullWidth)
-                            Splitter(width: $pullWidth, range: 280...460)
-                            DetailPane().frame(maxWidth: .infinity, maxHeight: .infinity)
+                            VStack(spacing: 0) {
+                                if let repo = store.currentRepo, !store.showsAllInsights { RepoTabs(repo: repo) }
+                                HStack(spacing: 0) {
+                                    Group {
+                                        if let repo = store.currentRepo, !store.showsAllInsights, store.section != .pulls, store.section != .insights { SectionList(repo: repo) } else { PullColumn() }
+                                    }
+                                    .frame(width: pullWidth)
+                                    Splitter(width: $pullWidth, range: 280...460)
+                                    DetailPane().frame(maxWidth: .infinity, maxHeight: .infinity)
+                                }
+                            }
                         }
                         .frame(maxHeight: .infinity)
                         LiveStrip()
@@ -45,6 +53,8 @@ struct DeckWindow: View {
         .toolbarBackground(.visible, for: .windowToolbar)
         .sheet(isPresented: $store.isAddingAccount) { AddAccountSheet() }
         .sheet(item: $updates.sheet) { ReleaseSheet(sheet: $0) }
+        .sheet(item: $store.compose) { ComposeSheet(compose: $0) }
+        .environment(\.openURL, OpenURLAction { url in NSWorkspace.shared.openInside(url, store); return .handled })
         .sheet(item: $store.confirmation) { ConfirmSheet(ask: $0) }
         .onReceive(NotificationCenter.default.publisher(for: .focusFilter)) { _ in filterFocused = true }
         .background(WindowWatcher { store.isWindowVisible = $0 })
