@@ -15,9 +15,27 @@ Repository, Settings, Secrets and variables, Actions. The first six are the same
 | Secret | `SPARKLE_ED_PRIVATE_KEY` | the private key that signs updates |
 | **Variable** | `SPARKLE_PUBLIC_ED_KEY` | the public key that belongs to it |
 
-GitHub never shows a secret again, so they can't be copied from another repository. Take them from where they are kept.
-For files, on the Mac: `base64 -i DeveloperID.p12 | pbcopy`. For a Sparkle key in the login keychain, `generate_keys -p`
-prints the public key and `generate_keys -x file` exports the private one (add `--account name` if it has one).
+GitHub never shows a secret again, so they can't be copied from MacPeek's settings. Take them from where they are kept, or
+export them again on the Mac that made them:
+
+```bash
+# Certificate: copies DEVELOPER_ID_CERT_P12_BASE64. The password you choose is DEVELOPER_ID_CERT_PASSWORD.
+security find-identity -v -p codesigning | grep "Developer ID Application"   # the text in quotes is DEVELOPER_ID_IDENTITY
+security export -k ~/Library/Keychains/login.keychain-db -t identities -f pkcs12 -P "CHOOSE-A-PASSWORD" -o ~/Desktop/signing.p12
+base64 -i ~/Desktop/signing.p12 | pbcopy
+
+# Notary key: copies NOTARY_API_KEY_P8_BASE64. Key ID and issuer ID are in App Store Connect, Users and Access, Integrations.
+base64 -i ~/Downloads/AuthKey_XXXXXXXX.p8 | pbcopy
+
+# Sparkle: prints SPARKLE_PUBLIC_ED_KEY, then copies SPARKLE_ED_PRIVATE_KEY.
+curl -fsSL -o /tmp/Sparkle.tar.xz https://github.com/sparkle-project/Sparkle/releases/download/2.9.6/Sparkle-2.9.6.tar.xz
+mkdir -p /tmp/sparkle && tar -xJf /tmp/Sparkle.tar.xz -C /tmp/sparkle
+/tmp/sparkle/bin/generate_keys -p
+/tmp/sparkle/bin/generate_keys -x ~/Desktop/sparkle_private_key && pbcopy < ~/Desktop/sparkle_private_key
+```
+
+Apple lets you download a `.p8` only once. If it is gone, make a new key there with the Developer role. Afterwards, delete
+`signing.p12` and `sparkle_private_key` from the Desktop.
 
 The Sparkle pair can't change once 1.0.0 is out: installed copies accept only updates signed with it. Keep a backup.
 
