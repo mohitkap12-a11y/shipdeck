@@ -23,6 +23,9 @@ final class Shelf {
     var runs: [String: [WorkflowRun]] = [:]
     var logs: [String: [LogLine]] = [:]
     var artifacts: [String: [Artifact]] = [:]
+    var plans: [String: MergePlan] = [:]
+    /// Decisions on conflicts, by pull request.
+    var merges: [String: MergeSession] = [:]
 
     /// Line comments that wait for "Submit Review", by pull request.
     var drafts: [String: [DraftComment]] = [:]
@@ -43,6 +46,7 @@ enum Place: Hashable {
     case run(WorkflowRun.ID)
     case file(Repo.ID, ref: String, path: String)
     case release(Repo.ID, Int)
+    case conflicts(PullRequest.ID)
 }
 
 enum RepoSection: String, CaseIterable, Identifiable {

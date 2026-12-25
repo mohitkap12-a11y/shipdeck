@@ -11,6 +11,7 @@ The first release. All your GitHub accounts, live in one window.
 ### New
 - **One list for every account.** Repositories sort themselves by latest activity, and the ones with running builds stay on top.
 - **Pull requests, start to finish.** Read the description and the conversation as on GitHub, go through the changed files, comment on a line, review, merge, revert or close.
+- **Conflicts, solved in the app.** See both versions side by side, pick one, take both or write your own, and commit the merge.
 - **Issues, code and commits.** Open an issue, browse and edit files on any branch, and see what a commit changed.
 - **Actions with full logs.** Search a job's log, run a workflow by hand, and save what a run produced.
 - **Releases.** Read, write, publish and download them.

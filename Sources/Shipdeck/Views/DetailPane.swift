@@ -27,6 +27,7 @@ extension DetailPane {
         case .file(let repo, let ref, let path): FilePage(repo: repo, ref: ref, path: path).id("\(ref)|\(path)")
         case .release(let repo, let id):
             if let release = store.shelf.releases["releases|\(repo)"]?.first(where: { $0.id == id }) { ReleasePage(release: release, repo: repo).id(id) } else { nothing }
+        case .conflicts(let id): if let pull = store.pull(id) { ConflictPage(pull: pull).id(id) } else { nothing }
         case nil: nothing
         }
     }
@@ -58,6 +59,7 @@ private struct BackBar: View {
         case .run(let id): store.run(id)?.name ?? "Run"
         case .file(_, _, let path): String(path.split(separator: "/").last ?? "File")
         case .release: "Release"
+        case .conflicts: "Conflicts"
         case nil: "Back"
         }
     }
@@ -312,11 +314,12 @@ private struct ReadinessBar: View {
         case .draft: pending("Mark Ready for Review", busy: "Updating…", keys: ["ready|\(pull.id)"]) { store.markReady(pull) }
         case .closed: pending("Reopen", busy: "Reopening…", keys: ["reopen|\(pull.id)"]) { store.reopen(pull) }
         case .conflicts:
-            Button("Ask \(pull.author) to Resolve") {
+            Button("Ask \(pull.author)") {
                 store.pullTab = .conversation
                 store.prefill = "\(pull.author == "Claude Code" ? "@claude" : pull.author == "Codex" ? "@codex" : "@\(pull.authorLogin)") please merge `\(pull.base)` into this branch and resolve the conflicts."
             }
-            .buttonStyle(DeckButton()).help("Writes the comment for you to send")
+            .buttonStyle(DeckButton()).help("Writes a comment that asks for it, for you to send")
+            if store.canResolve(pull) { Button(store.shelf.merges[pull.id] == nil ? "Resolve Conflicts" : "Continue Resolving") { store.openConflicts(pull) }.buttonStyle(DeckButton(kind: .go)) }
         case .merged:
             HStack(spacing: 8) {
                 pending("Revert…", busy: "Creating…", keys: ["revert|\(pull.id)"]) { store.askRevert(pull) }

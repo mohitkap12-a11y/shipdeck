@@ -121,5 +121,19 @@ extension SampleData {
         2026-12-25T06:02:42.0Z ##[error]Process completed with exit code 101.
         """
         for run in store.runs[kiln.id] ?? [] { for job in store.jobs[run.id] ?? [] where !job.state.isLive { shelf.logs["log|\(job.id)"] = JobLog.parse(log) } }
+    
+        // #211 and main both changed the same lines.
+        if let poll = store.openPulls[tide.id]?.first(where: { $0.number == 211 }) {
+            store.details[poll.id]?.mergeable = false
+            store.details[poll.id]?.mergeableState = "dirty"
+            let before = "import Foundation\n\nfinal class Sync {\n    private let every: TimeInterval = 5\n    private var timer: Timer?\n\n    func start() {\n        timer = .scheduledTimer(withTimeInterval: every, repeats: true) { _ in self.ask() }\n    }\n\n    func stop() {\n        timer?.invalidate()\n    }\n\n    private func ask() {\n        link.send(.status)\n    }\n}\n"
+            let ours = before.replacingOccurrences(of: "    private let every: TimeInterval = 5\n    private var timer: Timer?\n", with: "").replacingOccurrences(of: "        timer = .scheduledTimer(withTimeInterval: every, repeats: true) { _ in self.ask() }", with: "        link.onMessage = { [weak self] in self?.read($0) }").replacingOccurrences(of: "        timer?.invalidate()", with: "        link.onMessage = nil")
+            let theirs = before.replacingOccurrences(of: "TimeInterval = 5", with: "TimeInterval = 15").replacingOccurrences(of: "{ _ in self.ask() }", with: "{ [weak self] _ in self?.ask() }")
+            let plan = MergePlan(branch: poll.branch, base: "main", branchSHA: poll.headSHA, baseSHA: "c0ffee1", branchTree: "", settled: [:], combined: ["Sources/Link/Link.swift", "README.md"], conflicts: [
+                ConflictFile(path: "Sources/Link/Sync.swift", kind: .text(Merge.texts(ours: ours, before: before, theirs: theirs), mode: "100644")),
+                ConflictFile(path: "docs/polling.md", kind: .deleted(byOurs: true, kept: TreeEntry(sha: "1"), text: "# Polling\n\nEvery device is asked for its status every 15 seconds.\n")),
+            ])
+            shelf.merges[poll.id] = MergeSession(plan)
+        }
     }
 }

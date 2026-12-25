@@ -252,6 +252,11 @@ extension DeckStore {
         case .file(let repoID, let ref, let path):
             guard let repo = repos[repoID] else { return }
             load(\.bodies, "file|\(repoID)|\(ref)|\(path)", repo) { try await $0.file(repo, path, ref: ref) }
+        case .conflicts(let id):
+            // Someone may push while you decide, so keep an eye on the branch.
+            if let pull = pull(id), let repo = repos[pull.repoID], let client = clients[repo.accountID] {
+                Task { if let (fresh, detail) = try? await client.pull(repo, pull.number) { details[id] = detail; if fresh.headSHA != pull.headSHA, shelf.pulls[id] != nil { shelf.pulls[id] = fresh } } }
+            }
         case .release, nil: break
         }
     }
