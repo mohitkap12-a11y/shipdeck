@@ -10,7 +10,10 @@ The first release. All your GitHub accounts, live in one window.
 
 ### New
 - **One list for every account.** Repositories sort themselves by latest activity, and the ones with running builds stay on top.
-- **Pull requests with their builds.** See open and past pull requests, who pushed what, and every job as it runs. Comments read as they do on GitHub.
+- **Pull requests, start to finish.** Read the description and the conversation as on GitHub, go through the changed files, comment on a line, review, merge, revert or close.
+- **Issues, code and commits.** Open an issue, browse and edit files on any branch, and see what a commit changed.
+- **Actions with full logs.** Search a job's log, run a workflow by hand, and save what a run produced.
+- **Releases.** Read, write, publish and download them.
 - **Failures you can read.** The lines around the error are next to the button that runs the job again.
 - **The live view.** Every run of the last twelve minutes on one timeline, with an estimate of the time left.
 - **Insights.** Thirteen checks compare your repositories with GitHub's own guides. Shipdeck fixes what it can after you say yes, and gives you the steps for the rest.

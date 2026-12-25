@@ -255,6 +255,7 @@ final class DeckStore {
         selectedPull = openPulls[repo]?.first?.id
         selectedInsight = nil
         nextCheck[repo] = .distantPast
+        if section == .insights, let home = repos[repo] { Task { await checkInsights(home) } }
         refresh()
     }
 
