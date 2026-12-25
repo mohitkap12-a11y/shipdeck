@@ -108,13 +108,23 @@ private struct DeckToolbar: ToolbarContent {
 
     var body: some ToolbarContent {
         ToolbarItem(placement: .navigation) { AccountMenu().environment(store) }
-        // Flexible space on both sides keeps the capsule in the middle.
-        ToolbarItem { Spacer() }
-        ToolbarItem { ActivityCapsule().frame(width: 440, height: 30).environment(store) }
-        ToolbarItem { Spacer() }
+        ToolbarItem(placement: .principal) { HostedCapsule(store: store).frame(width: 440, height: 30) }
         ToolbarItem { SyncStatus().environment(store) }
         ToolbarItem { InboxButton().environment(store) }
     }
+}
+
+/// Toolbars leave out items whose content is a TimelineView, so the capsule gets an AppKit view around it.
+private struct HostedCapsule: NSViewRepresentable {
+    let store: DeckStore
+
+    func makeNSView(context: Context) -> NSView {
+        let host = NSHostingView(rootView: ActivityCapsule().frame(width: 440, height: 30).environment(store))
+        host.sizingOptions = [.intrinsicContentSize]
+        return host
+    }
+    func updateNSView(_ view: NSView, context: Context) {}
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSView, context: Context) -> CGSize? { CGSize(width: 440, height: 30) }
 }
 
 /// The current run and its time left. Each new event slides through here for a few seconds.
