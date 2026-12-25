@@ -252,7 +252,6 @@ public final class URLSessionTransport: NSObject, Transport, URLSessionTaskDeleg
     private lazy var session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
         config.httpMaximumConnectionsPerHost = 4
-        config.waitsForConnectivity = false
         return URLSession(configuration: config, delegate: self, delegateQueue: nil)
     }()
 
