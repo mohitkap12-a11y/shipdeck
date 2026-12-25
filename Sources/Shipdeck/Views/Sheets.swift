@@ -61,7 +61,7 @@ struct AddAccountSheet: View {
             Text("Add a GitHub account").font(.system(size: 16, weight: .semibold)).padding(.bottom, 4)
             if way == .code { codeWay } else { tokenWay }
         }
-        .padding(24).frame(width: 460)
+        .padding(24).frame(width: 480)
         .background(Theme.muted).foregroundStyle(Theme.text).font(.system(size: 13))
         .onExitCommand { dismiss() }
         .task(id: "\(way)\(attempt)") { if AppInfo.isSnapshot { phase = .code(Self.sample) } else if way == .code { await runCode() } }
@@ -110,7 +110,7 @@ struct AddAccountSheet: View {
         }
         access
         HStack(spacing: 8) {
-            Button("Use Access Token…") { way = .token }.buttonStyle(DeckButton())
+            Button("Use a Token…") { way = .token }.buttonStyle(DeckButton())
             Spacer()
             Button("Cancel") { dismiss() }.buttonStyle(DeckButton()).keyboardShortcut(.cancelAction)
             Button("Copy and Open GitHub") {

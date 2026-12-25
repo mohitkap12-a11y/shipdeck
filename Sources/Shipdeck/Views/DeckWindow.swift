@@ -208,7 +208,7 @@ private struct SyncStatus: View {
 
     var body: some View {
         let (text, color) = words
-        Button { store.syncNow() } label: {
+        Button { if store.health.values.contains(.signedOut) { store.isAddingAccount = true } else { store.syncNow() } } label: {
             HStack(spacing: 6) {
                 Circle().fill(color).frame(width: 7, height: 7)
                 Text(text).font(.system(size: 12)).foregroundStyle(Theme.secondary)
@@ -241,7 +241,7 @@ private struct SyncStatus: View {
             case .starting, nil: return "\(account.login): first sync"
             }
         }
-        return (lines + ["Click to sync now (⌘R)"]).joined(separator: "\n")
+        return (lines + [store.health.values.contains(.signedOut) ? "Click to sign in" : "Click to sync now (⌘R)"]).joined(separator: "\n")
     }
 }
 
