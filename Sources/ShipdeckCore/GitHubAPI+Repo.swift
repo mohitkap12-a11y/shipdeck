@@ -101,14 +101,14 @@ struct ReleaseDTO: Decodable, Sendable {
 }
 
 /// A folder or file name in an address: spaces and signs are escaped, slashes stay.
-private func escaped(_ path: String) -> String {
+private func pathEscaped(_ path: String) -> String {
     var allowed = CharacterSet.urlPathAllowed
     allowed.remove(charactersIn: "?#%;+")
     return path.addingPercentEncoding(withAllowedCharacters: allowed) ?? path
 }
 
 extension GitHubClient {
-    static func escape(_ path: String) -> String { escaped(path) }
+    static func escape(_ path: String) -> String { pathEscaped(path) }
 
     /// Asks GitHub to send its own rendering next to the Markdown source.
     static let rendered = "application/vnd.github.full+json"
@@ -265,7 +265,7 @@ extension GitHubClient {
         return number
     }
 
-    public func deleteBranch(_ repo: Repo, _ name: String) async throws { try await send("DELETE", "\(repo.path)/git/refs/heads/\(escaped(name))") }
+    public func deleteBranch(_ repo: Repo, _ name: String) async throws { try await send("DELETE", "\(repo.path)/git/refs/heads/\(pathEscaped(name))") }
 
     private func number(of data: Data) throws -> Int {
         struct Answer: Decodable { var number: Int }
@@ -300,13 +300,13 @@ extension GitHubClient {
     /// Every file and folder at once, which makes opening folders and finding a file instant.
     public func tree(_ repo: Repo, ref: String) async throws -> [TreeItem] {
         struct Answer: Decodable, Sendable { struct Item: Decodable, Sendable { var path: String; var type: String; var size: Int? }; var tree: [Item] }
-        return try await get("\(repo.path)/git/trees/\(escaped(ref).replacingOccurrences(of: "/", with: "%2F"))", query: ["recursive": "1"], as: Answer.self).value.tree
+        return try await get("\(repo.path)/git/trees/\(pathEscaped(ref).replacingOccurrences(of: "/", with: "%2F"))", query: ["recursive": "1"], as: Answer.self).value.tree
             .filter { $0.type != "commit" }.map { TreeItem(path: $0.path, isFolder: $0.type == "tree", size: $0.size) }
     }
 
     public func file(_ repo: Repo, _ path: String, ref: String) async throws -> FileBody {
         struct Answer: Decodable, Sendable { var sha: String; var content: String?; var encoding: String? }
-        let place = "\(repo.path)/contents/\(escaped(path))"
+        let place = "\(repo.path)/contents/\(pathEscaped(path))"
         let info = try await get(place, query: ["ref": ref], as: Answer.self).value
         var data = info.encoding == "base64" ? Data(base64Encoded: info.content ?? "", options: .ignoreUnknownCharacters) : nil
         // From 1 MB on, the content has to be asked for on its own.
@@ -319,7 +319,7 @@ extension GitHubClient {
     }
 
     public func save(_ repo: Repo, _ file: FileBody, text: String, message: String, branch: String) async throws {
-        try await send("PUT", "\(repo.path)/contents/\(escaped(file.path))", body: .object([
+        try await send("PUT", "\(repo.path)/contents/\(pathEscaped(file.path))", body: .object([
             "message": .string(message), "content": .string(Data(text.utf8).base64EncodedString()), "sha": .string(file.sha), "branch": .string(branch),
         ]))
     }

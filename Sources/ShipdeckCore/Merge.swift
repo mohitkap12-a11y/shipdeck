@@ -147,7 +147,8 @@ public enum Merge {
                 while x < n, y < m, x >= 0, y >= 0, a[ra.lowerBound + x] == b[rb.lowerBound + y] { x += 1; y += 1 }
                 v[mid + k] = x
                 guard x >= n, y >= m else { continue }
-                var out: [(Int, Int)] = [], x = n, y = m
+                var out: [(Int, Int)] = []
+                (x, y) = (n, m)
                 for e in stride(from: d, through: 0, by: -1) {
                     let w = trace[e], c = e + 1, k = x - y
                     let down = k == -e || (k != e && w[c + k - 1] < w[c + k + 1])
