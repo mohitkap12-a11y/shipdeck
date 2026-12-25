@@ -46,21 +46,6 @@ jobs:
           for _ in $(seq 60); do kill -0 $pid 2>/dev/null || break; sleep 1; done
           kill $pid 2>/dev/null || true
           ls -la shots
-      # With a throwaway key: an older copy of this build finds, checks and installs this build.
-      - name: Update test
-        env:
-          SHOT: ${{ github.workspace }}/shots/after-update.png
-        run: |
-          set -euo pipefail
-          cp build/Shipdeck.zip Shipdeck-local.zip
-          KEYS="$(swift scripts/sparkle-key.swift new)"
-          export SPARKLE_PRIVATE="$(sed -n 1p <<< "$KEYS")" SPARKLE_PUBLIC="$(sed -n 2p <<< "$KEYS")"
-          swift scripts/sparkle-key.swift check
-          VERSION=9.9.9 SPARKLE_PUBLIC_ED_KEY="$SPARKLE_PUBLIC" scripts/build-app.sh
-          scripts/make-dmg.sh 9.9.9
-          printf '\n## 9.9.9 - 2099-01-01\n\nOnly for the test.\n\n### New\n- **It updated.** This text came from the feed.\n' >> CHANGELOG.md
-          scripts/test-update.sh 9.9.9 dist/Shipdeck-9.9.9.dmg
-          mv Shipdeck-local.zip build/Shipdeck.zip
       - uses: actions/upload-artifact@v7
         with:
           name: Shipdeck
@@ -77,3 +62,17 @@ jobs:
           git init -q -b builds && git add -A
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Build of ${GITHUB_SHA::7}"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" builds
+
+      # With a throwaway key: an older copy of this build finds, checks and installs this build.
+      - name: Update test
+        env:
+          SHOT: ${{ github.workspace }}/shots/after-update.png
+        run: |
+          set -euo pipefail
+          KEYS="$(swift scripts/sparkle-key.swift new)"
+          export SPARKLE_PRIVATE="$(sed -n 1p <<< "$KEYS")" SPARKLE_PUBLIC="$(sed -n 2p <<< "$KEYS")"
+          swift scripts/sparkle-key.swift check
+          VERSION=9.9.9 SPARKLE_PUBLIC_ED_KEY="$SPARKLE_PUBLIC" scripts/build-app.sh
+          scripts/make-dmg.sh 9.9.9
+          printf '\n## 9.9.9 - 2099-01-01\n\nOnly for the test.\n\n### New\n- **It updated.** This text came from the feed.\n' >> CHANGELOG.md
+          scripts/test-update.sh 9.9.9 dist/Shipdeck-9.9.9.dmg

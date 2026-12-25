@@ -125,7 +125,7 @@ public enum Markdown {
                     lines.removeFirst()
                 }
                 // GitHub's alerts start with a line such as [!NOTE].
-                if let first = quoted.first, let match = first.wholeMatch(of: #/\s*\[!(\w+)\]\s*/#) { quoted[0] = "**\(match.1.capitalized)**\n" }
+                if let first = quoted.first, let match = first.wholeMatch(of: #/\s*\[!(\w+)\]\s*/#) { quoted.replaceSubrange(0..<1, with: ["**\(match.1.capitalized)**", ""]) }
                 var inside = quoted[...]
                 all.append(.quote(blocks(&inside, inDetails: false)))
             } else if isTable(lines) {

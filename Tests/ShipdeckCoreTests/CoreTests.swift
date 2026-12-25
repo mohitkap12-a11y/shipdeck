@@ -428,7 +428,7 @@ final class MarkdownTests: XCTestCase {
             ]),
             .code("<!-- stays --> <b>"),
             .rule,
-            .quote([.paragraph("**Note**\nCareful")]),
+            .quote([.paragraph("**Note**"), .paragraph("Careful")]),
         ])
     }
 
