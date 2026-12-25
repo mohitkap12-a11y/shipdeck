@@ -27,7 +27,8 @@ final class LiveTests: XCTestCase {
             let files = try await c.files(r, pull: pull.number)
             XCTAssertEqual(files.count, min(detail.changedFiles, 1000))
             for file in files { if let patch = file.patch { XCTAssertEqual(Diff.parse(patch).filter { $0.kind == .added }.count, file.additions, file.path) } }
-            XCTAssertFalse(try await c.commits(r, pull: pull.number).isEmpty)
+            let answer1 = try await c.commits(r, pull: pull.number)
+            XCTAssertFalse(answer1.isEmpty)
             lineTalks += try await c.threads(r, pull: pull.number).count
         }
         print("LIVE \(words) comments, \(lineTalks) threads")
@@ -46,24 +47,30 @@ final class LiveTests: XCTestCase {
         XCTAssertFalse(HTMLReader.parse(readme.html ?? "").isEmpty)
         XCTAssertTrue(readme.text?.contains("GitHub CLI") ?? false)
         let commits = try await c.commits(r, ref: "trunk", path: "README.md")
-        XCTAssertFalse(try await c.commit(r, commits[0].sha).files.isEmpty)
-        XCTAssertFalse(try await c.branches(r).isEmpty)
-        XCTAssertFalse(try await c.labels(r).isEmpty)
+        let answer2 = try await c.commit(r, commits[0].sha)
+        XCTAssertFalse(answer2.files.isEmpty)
+        let answer3 = try await c.branches(r)
+        XCTAssertFalse(answer3.isEmpty)
+        let answer4 = try await c.labels(r)
+        XCTAssertFalse(answer4.isEmpty)
         let releases = try await c.releases(r)
         XCTAssertNotNil(releases.first?.html)
     }
 
     func testActionsPages() async throws {
         let c = try client(), r = repo("mohitkap12-a11y", "shipdeck", "main")
-        XCTAssertTrue(try await c.workflows(r).contains { $0.name == "CI" })
+        let answer5 = try await c.workflows(r)
+        XCTAssertTrue(answer5.contains { $0.name == "CI" })
         let done = try await c.runs(r, workflow: nil, page: 1).first { $0.state == .passed && $0.name == "CI" }
         let run = try XCTUnwrap(done)
         let read = try await c.run(r, run.number)
         XCTAssertEqual(read.number, run.number)
-        let job = try XCTUnwrap(try await c.jobs(r, run: run.number).value.first { $0.state == .passed })
+        let jobs = try await c.jobs(r, run: run.number).value
+        let job = try XCTUnwrap(jobs.first { $0.state == .passed })
         let log = try await c.log(r, job: job.id)
         XCTAssertTrue(log.contains { $0.kind == .group })
         XCTAssertGreaterThan(log.count, 20)
-        XCTAssertFalse(try await c.artifacts(r, run: run.number).isEmpty)
+        let answer6 = try await c.artifacts(r, run: run.number)
+        XCTAssertFalse(answer6.isEmpty)
     }
 }
