@@ -73,7 +73,7 @@ final class DeckStore {
     var compose: Compose?
     /// Words to put into the comment box, such as a quote.
     var prefill: String?
-    let shelf = Shelf()
+    private(set) var shelf = Shelf()
     var showsAllInsights = false
     var showsLive = false
     var filter = ""
@@ -102,6 +102,43 @@ final class DeckStore {
     @ObservationIgnored let notifier = Notifier()
 
     var now: Date { frozenNow ?? Date() }
+
+    /// Sample data goes as soon as a real account comes in.
+    func leaveDemo() {
+        guard isDemo else { return }
+        isDemo = false
+        accounts = []
+        health = [:]
+        rates = [:]
+        repos = [:]
+        openPulls = [:]
+        pastPulls = [:]
+        runs = [:]
+        jobs = [:]
+        external = [:]
+        details = [:]
+        timelines = [:]
+        logs = [:]
+        insights = [:]
+        checkedAt = [:]
+        ignored = []
+        events = []
+        readAt = .distantPast
+        scope = nil
+        selectedRepo = nil
+        selectedPull = nil
+        selectedInsight = nil
+        trail = []
+        picked = [:]
+        runsWorkflow = nil
+        commitsPath = nil
+        prefill = nil
+        pending = []
+        laneRows = [:]
+        heldOrder = nil
+        banner = nil
+        shelf = Shelf()
+    }
 
     // MARK: Repositories
 

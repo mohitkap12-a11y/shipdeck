@@ -36,15 +36,19 @@ extension DeckStore {
         loops[account.id] = Task { [weak self] in await self?.loop(account, client) }
     }
 
-    /// Signs an account in with a token from GitHub, after checking that it works.
-    func add(token: String, host: String) async throws {
+    /// Signs an account in with a token from GitHub, after checking that it works. Says whether it was already signed in.
+    @discardableResult
+    func add(token: String, host: String) async throws -> (account: Account, wasHere: Bool) {
         let account = try await GitHubClient(host: host, token: token).me()
         try Vault.save(token, for: account)
+        leaveDemo()
+        let wasHere = accounts.contains { $0.id == account.id } && health[account.id] != .signedOut
         if let at = accounts.firstIndex(where: { $0.id == account.id }) { accounts[at] = account } else { accounts.append(account) }
         connect(account)
         if accounts.count > 1 { scope = account.id }
         save()
         notifier.askIfNeeded()
+        return (account, wasHere)
     }
 
     func remove(_ account: Account) {

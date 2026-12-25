@@ -23,12 +23,13 @@ public struct DeviceFlow: Sendable {
     }
 
     public enum Failure: Error, Equatable, LocalizedError, Sendable {
-        case expired, denied, notSetUp, offline
+        case expired, denied, notSetUp, offline, busy
         public var errorDescription: String? {
             switch self {
             case .expired: "The code ran out. Get a new one."
             case .denied: "Sign-in was cancelled on GitHub."
             case .notSetUp: "GitHub does not know this copy of Shipdeck. Use an access token instead."
+            case .busy: "GitHub did not answer as expected. Try again in a minute."
             case .offline: "Can’t reach GitHub. Check your network and try again."
             }
         }
@@ -68,14 +69,14 @@ public struct DeviceFlow: Sendable {
                 r = try await post("/login/oauth/access_token", [
                     "client_id": clientID, "device_code": code.deviceCode, "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
                 ])
-            } catch Failure.offline { continue }
+            } catch Failure.offline, Failure.busy { continue } // the approval is still waiting on GitHub
 
             if let token = r.access_token { return token }
             switch r.error {
             case "authorization_pending": continue
             case "slow_down": pause = r.interval ?? pause + 5
             case "access_denied": throw Failure.denied
-            case "expired_token": throw Failure.expired
+            case "expired_token", "token_expired", "incorrect_device_code": throw Failure.expired
             default: throw Failure.notSetUp
             }
         }
@@ -88,8 +89,10 @@ public struct DeviceFlow: Sendable {
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONEncoder().encode(fields)
-        let data: Data
-        do { (data, _) = try await transport.send(request) } catch is CancellationError { throw CancellationError() } catch { throw Failure.offline }
-        do { return try JSONDecoder().decode(T.self, from: data) } catch { throw Failure.notSetUp }
+        let data: Data, answer: HTTPURLResponse
+        do { (data, answer) = try await transport.send(request) } catch is CancellationError { throw CancellationError() } catch { throw Failure.offline }
+        if Task.isCancelled { throw CancellationError() }
+        if answer.statusCode == 429 || answer.statusCode >= 500 { throw Failure.busy }
+        do { return try JSONDecoder().decode(T.self, from: data) } catch { throw Failure.busy }
     }
 }

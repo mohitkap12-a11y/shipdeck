@@ -45,9 +45,9 @@ struct AddAccountSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     private enum Way { case code, token }
-    private enum Phase: Equatable { case loading, code(DeviceFlow.Code), finishing, failed(String) }
+    private enum Phase: Equatable { case loading, code(DeviceFlow.Code), finishing, already(String), failed(String) }
 
-    @State private var way: Way = AppInfo.clientID == nil ? .token : .code
+    @State private var way: Way = AppInfo.clientID == nil && !AppInfo.isSnapshot ? .token : .code
     @State private var phase: Phase = .loading
     @State private var copied = false
     @State private var token = ""
@@ -64,7 +64,7 @@ struct AddAccountSheet: View {
         .padding(24).frame(width: 460)
         .background(Theme.muted).foregroundStyle(Theme.text).font(.system(size: 13))
         .onExitCommand { dismiss() }
-        .task(id: "\(way)\(attempt)") { if way == .code, !store.isDemo { await runCode() } else if store.isDemo { phase = .code(Self.sample) } }
+        .task(id: "\(way)\(attempt)") { if AppInfo.isSnapshot { phase = .code(Self.sample) } else if way == .code { await runCode() } }
     }
 
     private static let sample = DeviceFlow.Code(userCode: "WDJB-MJHT", verificationURL: URL(string: "https://github.com/login/device")!, deviceCode: "", interval: 5, expiresAt: .distantFuture)
@@ -91,14 +91,23 @@ struct AddAccountSheet: View {
             case .loading: RunningIcon(size: 16); Text("Getting a code from GitHub.")
             case .code: RunningIcon(size: 16); Text("Waiting for GitHub. The code works for 15 minutes.")
             case .finishing: RunningIcon(size: 16); Text("Approved. Signing in.")
+            case .already(let name):
+                IconView(icon: .alert).foregroundStyle(Theme.amber)
+                Text("\(name) is already in Shipdeck. Switch to your other account on GitHub, then get a new code.").foregroundStyle(Theme.text).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Button("Get New Code") { phase = .loading; attempt += 1 }.buttonStyle(DeckButton())
             case .failed(let why):
                 IconView(icon: .alert).foregroundStyle(Theme.red)
                 Text(why).foregroundStyle(Theme.text).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
                 Button("Get New Code") { phase = .loading; attempt += 1 }.buttonStyle(DeckButton())
             }
         }
         .foregroundStyle(Theme.secondary).padding(.top, 14).padding(.bottom, 18)
 
+        if !store.accounts.isEmpty, !store.isDemo || AppInfo.isSnapshot {
+            Text("To add another account, pick it when GitHub asks which one to use.").foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true).padding(.bottom, 16)
+        }
         access
         HStack(spacing: 8) {
             Button("Use Access Token…") { way = .token }.buttonStyle(DeckButton())
@@ -128,14 +137,17 @@ struct AddAccountSheet: View {
     private func runCode() async {
         guard let id = AppInfo.clientID else { return }
         let flow = DeviceFlow(clientID: id)
+        // The browser is in front now, and macOS slows down apps behind it.
+        let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Waiting for the sign-in on GitHub")
+        defer { ProcessInfo.processInfo.endActivity(activity) }
         do {
             let code = try await flow.start()
             phase = .code(code)
             let token = try await flow.wait(for: code)
             phase = .finishing
-            try await store.add(token: token, host: "github.com")
+            let added = try await store.add(token: token, host: "github.com")
             NSApp.activate()
-            dismiss()
+            if added.wasHere { phase = .already(added.account.login) } else { dismiss() }
         } catch is CancellationError {
         } catch { phase = .failed(error.localizedDescription) }
     }

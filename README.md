@@ -24,9 +24,9 @@ scripts/build-app.sh
 
 ## Sign in to GitHub
 
-Add an account with a classic token that has `repo`, `workflow` and `read:org`.
+Shipdeck shows a code, and you enter it on github.com. A classic token with `repo`, `workflow` and `read:org` works too, and is the way in for GitHub Enterprise Server.
 
-To offer sign-in with a code instead, register an OAuth App with Device Flow turned on, save its client ID in `Resources/github-client-id.txt` and build again. The client ID is public. No client secret is needed, and none belongs in this repository.
+The code needs an OAuth App with **Device Flow** turned on. Its client ID is in `Resources/github-client-id.txt`, and CI asks GitHub for a code to check it. The client ID is public. No client secret is needed, and none belongs in this repository. Without the file, builds offer only the token.
 
 ## What happens on a push to `main`
 

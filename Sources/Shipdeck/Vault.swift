@@ -27,6 +27,9 @@ enum Vault {
         return String(data: data, encoding: .utf8)
     }
 
+    /// Whether the account came in through GitHub's sign-in page, not with a token someone made.
+    static func isSignIn(_ account: Account) -> Bool { account.host == "github.com" && token(for: account)?.hasPrefix("gho_") == true }
+
     static func remove(_ account: Account) {
         SecItemDelete([kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: account.id] as CFDictionary)
     }

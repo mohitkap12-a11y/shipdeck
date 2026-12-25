@@ -321,6 +321,25 @@ final class DeviceFlowTests: XCTestCase {
         XCTAssertEqual(token, "gho_x")
     }
 
+    func testAnOutageDoesNotEndTheSignIn() async throws {
+        let hub = FakeGitHub()
+        hub.on("POST", "/login/oauth/access_token", .init(status: 502, body: "<html>Unicorn!</html>"))
+        hub.on("POST", "/login/oauth/access_token", .init(body: "<html>"))
+        hub.on("POST", "/login/oauth/access_token", .init(body: #"{"error":"slow_down","interval":0}"#))
+        hub.on("POST", "/login/oauth/access_token", .init(body: #"{"access_token":"gho_x"}"#))
+        let code = DeviceFlow.Code(userCode: "", verificationURL: URL(string: "https://github.com")!, deviceCode: "d", interval: 0, expiresAt: .distantFuture)
+        let token = try await DeviceFlow(clientID: "id", transport: hub).wait(for: code)
+        XCTAssertEqual(token, "gho_x")
+    }
+
+    func testSaysWhyThereIsNoCode() async throws {
+        for (answer, why) in [(FakeGitHub.Answer(body: #"{"error":"device_flow_disabled"}"#), DeviceFlow.Failure.notSetUp), (.init(status: 404, body: #"{"error":"Not Found"}"#), .notSetUp), (.init(status: 503, body: "busy"), .busy)] {
+            let hub = FakeGitHub()
+            hub.on("POST", "/login/device/code", answer)
+            do { _ = try await DeviceFlow(clientID: "id", transport: hub).start(); XCTFail("Should have failed") } catch { XCTAssertEqual(error as? DeviceFlow.Failure, why) }
+        }
+    }
+
     func testDenied() async throws {
         let hub = FakeGitHub()
         hub.on("POST", "/login/oauth/access_token", .init(body: #"{"error":"access_denied"}"#))

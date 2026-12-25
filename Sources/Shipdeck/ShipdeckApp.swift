@@ -57,6 +57,11 @@ enum AppInfo {
     /// The public ID of Shipdeck's GitHub sign-in. Not a secret. Without it, accounts are added with a token.
     static let clientID: String? = (Bundle.main.object(forInfoDictionaryKey: "SDGitHubClientID") as? String).flatMap { $0.isEmpty ? nil : $0 }
 
+    static let isSnapshot = CommandLine.arguments.contains("--snapshot")
+
+    /// Where GitHub lists what Shipdeck may see. Organizations approve apps there, and access ends there.
+    static var accessPage: URL? { clientID.flatMap { URL(string: "https://github.com/settings/connections/applications/\($0)") } }
+
     static func argument(after flag: String) -> String? {
         let all = CommandLine.arguments
         guard let at = all.firstIndex(of: flag), at + 1 < all.count else { return nil }

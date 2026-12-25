@@ -12,6 +12,17 @@ final class LiveTests: XCTestCase {
         Repo(accountID: "ci@github.com", number: 1, owner: owner, name: name, defaultBranch: branch, webURL: URL(string: "https://github.com/\(owner)/\(name)")!)
     }
 
+    /// Asks GitHub for a code with Shipdeck's own client ID. Fails when the ID is wrong or Device Flow is off.
+    func testSignInIsSetUp() async throws {
+        _ = try client()
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Resources/github-client-id.txt")
+        guard let id = try? String(contentsOf: file, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines) else { throw XCTSkip("No client ID yet") }
+        let code = try await DeviceFlow(clientID: id).start()
+        XCTAssertEqual(code.userCode.count, 9)
+        XCTAssertEqual(code.verificationURL.absoluteString, "https://github.com/login/device")
+        print("LIVE GitHub gives codes for \(id)")
+    }
+
     func testPullRequestPages() async throws {
         let c = try client(), r = repo("cli", "cli", "trunk")
         var words = 0, lineTalks = 0

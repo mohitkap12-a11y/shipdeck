@@ -69,6 +69,7 @@ jobs:
           done
           [ -n "$SPARKLE_PRIVATE" ] || { echo "::error::Secret SPARKLE_ED_PRIVATE_KEY is missing"; missing=1; }
           [ -n "$SPARKLE_PUBLIC" ] || { echo "::error::Variable SPARKLE_PUBLIC_ED_KEY is missing (Variables tab, not Secrets)"; missing=1; }
+          [ -s Resources/github-client-id.txt ] || { echo "::error::Resources/github-client-id.txt is missing, so people could not sign in on GitHub (README.md)"; missing=1; }
           [ "$missing" = 0 ] || exit 1
           swift scripts/sparkle-key.swift check
 
