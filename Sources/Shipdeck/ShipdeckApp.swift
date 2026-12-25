@@ -1,0 +1,111 @@
+import AppKit
+import ShipdeckCore
+import SwiftUI
+
+@main
+struct ShipdeckApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    @AppStorage("menuBar") private var menuBar = true
+
+    var body: some Scene {
+        Window("Shipdeck", id: "main") { DeckWindow().environment(delegate.store) }
+            .defaultSize(width: 1440, height: 900)
+            .windowToolbarStyle(.unified(showsTitle: false))
+            .commands { DeckCommands(store: delegate.store) }
+
+        MenuBarExtra(isInserted: $menuBar) { MenuPanel().environment(delegate.store) } label: { MenuBarLabel(store: delegate.store) }
+            .menuBarExtraStyle(.window)
+
+        Settings { SettingsView().environment(delegate.store) }
+    }
+}
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    let store = DeckStore()
+
+    func applicationWillFinishLaunching(_ notification: Notification) { AppInfo.applyAppearance() }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        if let folder = AppInfo.argument(after: "--snapshot") {
+            Snapshots(store: store, folder: URL(filePath: folder)).start()
+            return
+        }
+        if CommandLine.arguments.contains("--demo") { SampleData.fill(store, now: Date()); return }
+
+        store.notifier.setUp()
+        store.notifier.onOpen = { [weak self] event in
+            NSApp.activate()
+            NSApp.windows.first { $0.identifier?.rawValue == "main" }?.makeKeyAndOrderFront(nil)
+            self?.store.open(event)
+        }
+        store.notifier.onRerun = { [weak self] event in
+            guard let run = self?.store.runs[event.repoID]?.first(where: { $0.id == event.runID }) else { return }
+            self?.store.rerunFailed(run)
+        }
+        store.start()
+    }
+
+    /// Closing the window leaves the menu bar icon at work. Without the icon, there is nothing left to keep running for.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        !(UserDefaults.standard.object(forKey: "menuBar") as? Bool ?? true)
+    }
+}
+
+enum AppInfo {
+    /// The public ID of Shipdeck's GitHub sign-in. Not a secret. Without it, accounts are added with a token.
+    static let clientID: String? = (Bundle.main.object(forInfoDictionaryKey: "SDGitHubClientID") as? String).flatMap { $0.isEmpty ? nil : $0 }
+
+    static func argument(after flag: String) -> String? {
+        let all = CommandLine.arguments
+        guard let at = all.firstIndex(of: flag), at + 1 < all.count else { return nil }
+        return all[at + 1]
+    }
+
+    @MainActor static func applyAppearance() {
+        switch UserDefaults.standard.string(forKey: "appearance") {
+        case "light": NSApp.appearance = NSAppearance(named: .aqua)
+        case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
+        default: NSApp.appearance = nil
+        }
+    }
+}
+
+struct DeckCommands: Commands {
+    let store: DeckStore
+
+    var body: some Commands {
+        CommandGroup(replacing: .newItem) {
+            Button("Add Account…") { store.isAddingAccount = true }.keyboardShortcut("n")
+        }
+        CommandGroup(after: .textEditing) {
+            Button("Filter Repositories") { NotificationCenter.default.post(name: .focusFilter, object: nil) }.keyboardShortcut("f")
+        }
+        CommandGroup(before: .toolbar) {
+            Button("Open Pull Requests") { store.showsLive = false; store.show(.open) }
+            Button("Past Pull Requests") { store.showsLive = false; store.show(.past) }
+            Button("Insights") { store.showAllInsights() }.keyboardShortcut("i", modifiers: [.command, .shift])
+            Button(store.showsLive ? "Hide Live View" : "Show Live View") { Motion.run(Motion.enter) { store.showsLive.toggle() } }.keyboardShortcut("l")
+            Divider()
+            Button("Sync Now") { store.syncNow() }.keyboardShortcut("r")
+            Divider()
+        }
+        CommandMenu("Account") {
+            Button("All Accounts") { store.switchScope(to: nil) }.keyboardShortcut("1")
+            ForEach(Array(store.accounts.prefix(8).enumerated()), id: \.element.id) { i, account in
+                Button(account.login) { store.switchScope(to: account.id) }.keyboardShortcut(KeyEquivalent(Character("\(i + 2)")))
+            }
+        }
+        CommandMenu("Pull Request") {
+            let pull = store.currentPull
+            Button("Open on GitHub") { if let pull { NSWorkspace.shared.open(pull.webURL) } }.keyboardShortcut("o", modifiers: [.command, .shift]).disabled(pull == nil)
+            Button("Merge…") { if let pull { store.askMerge(pull) } }.keyboardShortcut("m", modifiers: [.command, .shift]).disabled(!canMerge(pull))
+            Button("Close…") { if let pull { store.askClose(pull) } }.disabled(!(pull?.state.isOpen ?? false))
+        }
+    }
+
+    private func canMerge(_ pull: PullRequest?) -> Bool {
+        guard let pull, case .ready = store.readiness(pull) else { return false }
+        return true
+    }
+}

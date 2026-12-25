@@ -1,0 +1,305 @@
+import AppKit
+import Observation
+import ShipdeckCore
+import SwiftUI
+
+/// Everything the windows show, and every action they can take.
+/// The network work lives in DeckStore+Sync and DeckStore+Actions.
+@MainActor @Observable
+final class DeckStore {
+    enum Tab: Hashable { case open, past, insights }
+
+    enum Health: Equatable {
+        case starting, ok(Date), offline, limited(Date?), signedOut, problem(String)
+    }
+
+    struct Confirmation: Identifiable {
+        let id = UUID()
+        var title: String
+        var message: String
+        var points: [String] = []
+        var reversal: String
+        var button: String
+        var isRisky = false
+        var run: () -> Void
+    }
+
+    struct Failure: Identifiable, Equatable {
+        let id = UUID()
+        var text: String
+        var retry: (() -> Void)?
+        static func == (a: Failure, b: Failure) -> Bool { a.id == b.id }
+    }
+
+    // MARK: Data from GitHub
+
+    var accounts: [Account] = []
+    var health: [Account.ID: Health] = [:]
+    var rates: [Account.ID: RateLimit] = [:]
+    var repos: [Repo.ID: Repo] = [:]
+    var openPulls: [Repo.ID: [PullRequest]] = [:]
+    var pastPulls: [Repo.ID: [PullRequest]] = [:]
+    var runs: [Repo.ID: [WorkflowRun]] = [:]
+    var jobs: [WorkflowRun.ID: [Job]] = [:]
+    var external: [PullRequest.ID: [ExternalCheck]] = [:]
+    var details: [PullRequest.ID: PullDetail] = [:]
+    var timelines: [PullRequest.ID: [TimelineItem]] = [:]
+    var logs: [Int: String] = [:]
+    var insights: [Repo.ID: [Insight]] = [:]
+    var checkedAt: [Repo.ID: Date] = [:]
+    var checking: Set<Repo.ID> = []
+    var ignored: Set<Insight.ID> = []
+    var events: [DeckEvent] = []
+    var readAt: Date = .distantPast
+
+    // MARK: What is on screen
+
+    /// nil means all accounts.
+    var scope: Account.ID?
+    var selectedRepo: Repo.ID?
+    var selectedPull: PullRequest.ID?
+    var selectedInsight: Insight.ID?
+    var tab: Tab = .open
+    var showsAllInsights = false
+    var showsLive = false
+    var filter = ""
+    var isAddingAccount = false
+    var confirmation: Confirmation?
+    var failure: Failure?
+    var banner: DeckEvent?
+    /// Actions waiting for GitHub, so their buttons can say so and not fire twice.
+    var pending: Set<String> = []
+    var laneRows: [WorkflowRun.ID: Int] = [:]
+    /// While the pointer is over the list, rows stay where they are.
+    var heldOrder: [Repo.ID]?
+    var isWindowVisible = true
+
+    /// Sample data for a look around, for screenshots and for the website.
+    var isDemo = false
+    var frozenNow: Date?
+
+    @ObservationIgnored var clients: [Account.ID: GitHubClient] = [:]
+    @ObservationIgnored var loops: [Account.ID: Task<Void, Never>] = [:]
+    @ObservationIgnored var nextCheck: [Repo.ID: Date] = [:]
+    @ObservationIgnored var askedSHAs: Set<String> = []
+    @ObservationIgnored var saveTask: Task<Void, Never>?
+    @ObservationIgnored var bannerTask: Task<Void, Never>?
+    @ObservationIgnored let notifier = Notifier()
+
+    var now: Date { frozenNow ?? Date() }
+
+    // MARK: Repositories
+
+    func isInScope(_ repo: Repo) -> Bool { scope == nil || repo.accountID == scope }
+
+    func liveRuns(in repo: Repo.ID) -> [WorkflowRun] { (runs[repo] ?? []).filter(\.state.isLive) }
+
+    var allLiveRuns: [WorkflowRun] { runs.values.flatMap { $0 }.filter(\.state.isLive).sorted { $0.startedAt < $1.startedAt } }
+
+    func lastActivity(_ repo: Repo) -> Date {
+        let run = (runs[repo.id] ?? []).first.map { max($0.updatedAt, $0.startedAt) }
+        let pull = (openPulls[repo.id] ?? []).first?.updatedAt
+        return [repo.pushedAt, run, pull].compactMap { $0 }.max() ?? .distantPast
+    }
+
+    private func sortedRepos() -> [Repo] {
+        repos.values.filter(isInScope)
+            .map { (repo: $0, live: !liveRuns(in: $0.id).isEmpty, last: lastActivity($0)) }
+            .sorted { $0.live != $1.live ? $0.live : $0.last != $1.last ? $0.last > $1.last : $0.repo.name < $1.repo.name }
+            .map(\.repo)
+    }
+
+    var visibleRepos: [Repo] {
+        var list = sortedRepos()
+        if let heldOrder {
+            let place = Dictionary(uniqueKeysWithValues: heldOrder.enumerated().map { ($1, $0) })
+            list.sort { (place[$0.id] ?? -1) < (place[$1.id] ?? -1) }
+        }
+        let words = filter.trimmingCharacters(in: .whitespaces)
+        return words.isEmpty ? list : list.filter { $0.fullName.localizedCaseInsensitiveContains(words) }
+    }
+
+    func holdOrder(_ hold: Bool) {
+        if hold { heldOrder = sortedRepos().map(\.id) } else { Motion.run(Motion.move) { heldOrder = nil } }
+    }
+
+    /// The one state that sums up a repository's row.
+    func summary(_ repo: Repo) -> CheckState? {
+        if !liveRuns(in: repo.id).isEmpty { return .running }
+        let open = openPulls[repo.id] ?? []
+        if open.contains(where: { state(of: $0) == .failed }) { return .failed }
+        return open.isEmpty ? nil : .passed
+    }
+
+    // MARK: Pull requests
+
+    func repo(of pull: PullRequest) -> Repo? { repos[pull.repoID] }
+
+    func pull(_ id: PullRequest.ID?) -> PullRequest? {
+        guard let id else { return nil }
+        for list in [openPulls, pastPulls] {
+            for pulls in list.values { if let hit = pulls.first(where: { $0.id == id }) { return hit } }
+        }
+        return nil
+    }
+
+    var currentRepo: Repo? { selectedRepo.flatMap { repos[$0] } }
+    var currentPull: PullRequest? { tab == .insights || showsAllInsights ? nil : pull(selectedPull) }
+
+    var visiblePulls: [PullRequest] {
+        guard let selectedRepo, !showsAllInsights else { return [] }
+        switch tab {
+        case .open: return openPulls[selectedRepo] ?? []
+        case .past: return pastPulls[selectedRepo] ?? []
+        case .insights: return []
+        }
+    }
+
+    /// The newest run of each workflow for the pull request's latest commit.
+    func runs(for pull: PullRequest) -> [WorkflowRun] {
+        let mine = (runs[pull.repoID] ?? []).filter { $0.headSHA == pull.headSHA }
+        let newest = Dictionary(grouping: mine) { "\($0.workflowID)|\($0.event)" }.values.compactMap { $0.max { $0.number < $1.number } }
+        return newest.sorted { ($0.startedAt, $0.name) < ($1.startedAt, $1.name) }
+    }
+
+    func parts(for pull: PullRequest) -> [SegmentBar.Part] {
+        let actions = runs(for: pull).flatMap { run -> [SegmentBar.Part] in
+            guard let jobs = jobs[run.id], !jobs.isEmpty else { return [.init(progress: run.state == .waiting ? 0 : run.state == .running ? 0.1 : 1, state: run.state)] }
+            return jobs.map { .init(progress: $0.progress, state: $0.state) }
+        }
+        return actions + (external[pull.id] ?? []).map { .init(progress: $0.state.isLive ? 0.1 : 1, state: $0.state) }
+    }
+
+    func state(of pull: PullRequest) -> CheckState? {
+        let states = parts(for: pull).map(\.state)
+        if states.contains(where: \.isLive) { return .running }
+        if states.contains(.failed) { return .failed }
+        return states.isEmpty ? nil : .passed
+    }
+
+    func readiness(_ pull: PullRequest) -> Readiness { .of(pull, detail: details[pull.id], checks: parts(for: pull).map(\.state)) }
+
+    func remaining(_ run: WorkflowRun, at now: Date) -> TimeInterval? { Estimate.remaining(run, in: runs[run.repoID] ?? [], now: now) }
+
+    // MARK: Insights
+
+    var visibleInsights: [Insight] {
+        let list = showsAllInsights
+            ? repos.values.filter(isInScope).flatMap { insights[$0.id] ?? [] }
+            : selectedRepo.flatMap { insights[$0] } ?? []
+        return list.filter { !ignored.contains($0.id) }.sorted { ($0.severity, $1.repoID, $1.rule) > ($1.severity, $0.repoID, $0.rule) }
+    }
+
+    func insightCount(_ repo: Repo.ID) -> Int { (insights[repo] ?? []).filter { !ignored.contains($0.id) }.count }
+    var insightTotal: Int { repos.values.filter(isInScope).reduce(0) { $0 + insightCount($1.id) } }
+
+    var currentInsight: Insight? {
+        guard tab == .insights || showsAllInsights else { return nil }
+        let list = visibleInsights
+        return list.first { $0.id == selectedInsight } ?? list.first
+    }
+
+    // MARK: Events
+
+    var notableEvents: [DeckEvent] { events.filter(\.isNotable) }
+    var unread: Int { notableEvents.filter { $0.date > readAt }.count }
+
+    /// What needs a person: failures first, then anything ready to merge.
+    var needsYou: [(pull: PullRequest, reason: String, state: CheckState)] {
+        let open = openPulls.values.flatMap { $0 }.sorted { $0.updatedAt > $1.updatedAt }
+        let failed = open.compactMap { p -> (PullRequest, String, CheckState)? in
+            guard case .failing(let n, _) = readiness(p) else { return nil }
+            return (p, n == 1 ? "1 check failed" : "\(n) checks failed", .failed)
+        }
+        let ready = open.compactMap { p -> (PullRequest, String, CheckState)? in
+            guard case .ready(let n) = readiness(p), n > 0 else { return nil }
+            return (p, "Ready to merge", .passed)
+        }
+        return (failed + ready).prefix(5).map { ($0.0, $0.1, $0.2) }
+    }
+
+    // MARK: Moving around
+
+    func select(repo: Repo.ID) {
+        showsAllInsights = false
+        showsLive = false
+        if tab == .past { tab = .open }
+        selectedRepo = repo
+        selectedPull = openPulls[repo]?.first?.id
+        selectedInsight = nil
+        nextCheck[repo] = .distantPast
+        refreshSelection()
+    }
+
+    func select(pull id: PullRequest.ID) {
+        selectedPull = id
+        refreshSelection()
+    }
+
+    func open(_ pull: PullRequest) {
+        if let account = repos[pull.repoID]?.accountID, scope != nil, scope != account { scope = account }
+        showsLive = false
+        showsAllInsights = false
+        filter = ""
+        selectedRepo = pull.repoID
+        tab = pull.state.isOpen ? .open : .past
+        select(pull: pull.id)
+    }
+
+    func open(_ event: DeckEvent) {
+        if let n = event.pull, let hit = pull("\(event.repoID)#\(n)") { return open(hit) }
+        guard repos[event.repoID] != nil else { return }
+        // A run on a branch without a pull request opens on GitHub.
+        if let run = event.runID, let hit = runs[event.repoID]?.first(where: { $0.id == run }), event.pull == nil { NSWorkspace.shared.open(hit.webURL); return }
+        select(repo: event.repoID)
+    }
+
+    func open(_ run: WorkflowRun) {
+        let pulls = (openPulls[run.repoID] ?? []) + (pastPulls[run.repoID] ?? [])
+        if let hit = pulls.first(where: { run.belongs(to: $0) }) { open(hit) } else { NSWorkspace.shared.open(run.webURL) }
+    }
+
+    func show(_ tab: Tab) {
+        self.tab = tab
+        showsAllInsights = false
+        switch tab {
+        case .open: selectedPull = selectedRepo.flatMap { openPulls[$0]?.first?.id }
+        case .past:
+            selectedPull = selectedRepo.flatMap { pastPulls[$0]?.first?.id }
+            if let currentRepo { Task { await loadPast(currentRepo) } }
+        case .insights:
+            selectedInsight = nil
+            if let currentRepo { Task { await checkInsights(currentRepo) } }
+        }
+        refreshSelection()
+    }
+
+    func showAllInsights() {
+        showsLive = false
+        showsAllInsights = true
+        selectedInsight = nil
+    }
+
+    func switchScope(to account: Account.ID?) {
+        scope = account
+        selectedInsight = nil
+        if let current = currentRepo, isInScope(current) { return }
+        if let first = sortedRepos().first { select(repo: first.id) } else { selectedRepo = nil; selectedPull = nil }
+    }
+
+    /// Moves the selection with the arrow keys.
+    func step(_ by: Int) {
+        if showsAllInsights || tab == .insights {
+            let ids = visibleInsights.map(\.id)
+            if let next = neighbour(of: currentInsight?.id, in: ids, by) { selectedInsight = next }
+        } else if let next = neighbour(of: selectedPull, in: visiblePulls.map(\.id), by) {
+            select(pull: next)
+        }
+    }
+
+    private func neighbour(of id: String?, in ids: [String], _ by: Int) -> String? {
+        guard !ids.isEmpty else { return nil }
+        guard let id, let at = ids.firstIndex(of: id) else { return ids.first }
+        return ids[min(max(at + by, 0), ids.count - 1)]
+    }
+}

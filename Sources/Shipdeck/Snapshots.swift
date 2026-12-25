@@ -1,0 +1,119 @@
+import AppKit
+import ShipdeckCore
+import SwiftUI
+
+/// Photographs the app with sample data: `Shipdeck --snapshot <folder>`.
+/// CI uses it to show what a change looks like, and the website uses the pictures.
+@MainActor
+final class Snapshots {
+    private let store: DeckStore
+    private let folder: URL
+
+    init(store: DeckStore, folder: URL) {
+        self.store = store
+        self.folder = folder
+    }
+
+    func start() {
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let now = Date()
+        store.frozenNow = now
+        SampleData.fill(store, now: now)
+        Task {
+            await run()
+            NSApp.terminate(nil)
+        }
+    }
+
+    private func run() async {
+        await pause(2)
+        guard let window = NSApp.windows.first(where: { $0.identifier?.rawValue == "main" }) ?? NSApp.windows.first(where: { $0.styleMask.contains(.titled) }) else {
+            print("SNAP no window")
+            return
+        }
+        window.setFrame(NSRect(x: 0, y: 0, width: 1440, height: 900), display: true)
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate()
+
+        for (look, name) in [("dark", NSAppearance.Name.darkAqua), ("light", .aqua)] {
+            NSApp.appearance = NSAppearance(named: name)
+            await pause(1)
+            await take("dashboard-\(look)", window)
+
+            if let failed = store.openPulls.values.flatMap({ $0 }).first(where: { $0.number == 94 }) { store.open(failed) }
+            await pause(0.8)
+            await take("failure-\(look)", window)
+
+            store.showsLive = true
+            await pause(0.8)
+            await take("live-\(look)", window)
+
+            store.showAllInsights()
+            await pause(0.8)
+            await take("insights-\(look)", window)
+
+            store.scope = nil
+            store.selectedInsight = store.visibleInsights.first { $0.fix == nil }?.id
+            await pause(0.6)
+            await take("insight-manual-\(look)", window)
+            store.scope = store.accounts.first?.id
+
+            if let risky = store.repos.values.flatMap({ store.insights[$0.id] ?? [] }).first(where: { $0.fix?.isDestructive == true }) { store.askFix(risky) }
+            await pause(1.2)
+            await take("confirm-\(look)", window)
+            store.confirmation = nil
+            await pause(0.8)
+
+            store.isAddingAccount = true
+            await pause(1.2)
+            await take("add-account-\(look)", window)
+            store.isAddingAccount = false
+            await pause(0.8)
+
+            if let first = store.openPulls.values.flatMap({ $0 }).first(where: { $0.number == 218 }) { store.open(first) }
+            await pause(0.4)
+        }
+        await panel()
+    }
+
+    /// The menu bar panel lives in a window of its own, so it is hosted separately.
+    private func panel() async {
+        NSApp.appearance = NSAppearance(named: .darkAqua)
+        let host = NSHostingView(rootView: MenuPanel().environment(store))
+        host.frame.size = host.fittingSize
+        let window = NSWindow(contentRect: NSRect(origin: NSPoint(x: 40, y: 40), size: host.fittingSize), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.orderFrontRegardless()
+        await pause(1)
+        await take("menu-dark", window)
+    }
+
+    private func pause(_ seconds: Double) async { try? await Task.sleep(for: .seconds(seconds)) }
+
+    private func take(_ name: String, _ window: NSWindow) async {
+        guard let data = Self.png(of: window) else { print("SNAP failed \(name)"); return }
+        try? data.write(to: folder.appending(path: "\(name).png"))
+        print("SNAP \(name)")
+    }
+
+    private static func png(of window: NSWindow) -> Data? {
+        // An app may picture its own windows without asking for screen recording.
+        typealias Capture = @convention(c) (CGRect, CGWindowListOption, CGWindowID, CGWindowImageOption) -> Unmanaged<CGImage>?
+        if let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") {
+            let capture = unsafeBitCast(symbol, to: Capture.self)
+            // A sheet is a window of its own, so take the screen area around the window.
+            let ids: [CGWindowID] = ([window] + window.sheets).map { CGWindowID($0.windowNumber) }
+            let height = NSScreen.screens.first?.frame.height ?? 0
+            let f = window.frame
+            let area = CGRect(x: f.minX, y: height - f.maxY, width: f.width, height: f.height)
+            let option: CGWindowListOption = ids.count > 1 ? .optionOnScreenOnly : .optionIncludingWindow
+            if let image = capture(ids.count > 1 ? area : .null, option, ids.count > 1 ? kCGNullWindowID : ids[0], [.bestResolution, .boundsIgnoreFraming])?.takeRetainedValue(), image.width > 10 {
+                return NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
+            }
+        }
+        guard let view = window.contentView, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        return rep.representation(using: .png, properties: [:])
+    }
+}
