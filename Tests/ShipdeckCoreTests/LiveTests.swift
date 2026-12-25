@@ -1,7 +1,8 @@
 import XCTest
 @testable import ShipdeckCore
 
-/// Reads from the real GitHub, and never writes. Runs only with a token, which CI provides.
+/// Reads from the real GitHub. Runs only with a token, which CI provides. Only the merge test writes, on two branches of
+/// this repository that it makes and deletes, and only when asked for.
 final class LiveTests: XCTestCase {
     private func client() throws -> GitHubClient {
         guard let token = ProcessInfo.processInfo.environment["SHIPDECK_LIVE_TOKEN"], !token.isEmpty else { throw XCTSkip("No token") }
@@ -71,5 +72,73 @@ final class LiveTests: XCTestCase {
         XCTAssertTrue(log.contains { $0.kind == .group })
         XCTAssertGreaterThan(log.count, 20)
         _ = try await c.artifacts(r, run: run.number) // a run without files is fine
+    }
+
+    /// Plans a merge that exists, to compare with git by hand: SHIPDECK_PLAN="owner/name branch base".
+    func testPlanOfARealMerge() async throws {
+        let c = try client()
+        let words = (ProcessInfo.processInfo.environment["SHIPDECK_PLAN"] ?? "").split(separator: " ").map(String.init)
+        guard words.count == 3 else { throw XCTSkip("No merge named") }
+        let name = words[0].split(separator: "/").map(String.init), r = repo(name[0], name[1], words[2]), start = Date()
+        let plan = try await c.planMerge(r, branch: words[1], base: words[2])
+        print("LIVE plan \(plan.branchSHA.prefix(7)) and \(plan.baseSHA.prefix(7)) in \(Int(Date().timeIntervalSince(start)))s: \(plan.settled.count) settled, \(plan.combined.count) combined, \(plan.conflicts.count) conflicts")
+        for file in plan.conflicts {
+            if case .text(let parts, _) = file.kind { print("LIVE plan \(file.path) \(parts.filter { if case .conflict = $0 { true } else { false } }.count)") } else { print("LIVE plan \(file.path) whole") }
+        }
+    }
+
+    /// The whole way on the real GitHub: two branches that disagree, a decision for each question, one merge commit.
+    func testMergeIsWritten() async throws {
+        let c = try client(), env = ProcessInfo.processInfo.environment
+        guard let place = env["SHIPDECK_WRITE_REPO"]?.split(separator: "/").map(String.init), place.count == 2, let run = env["GITHUB_RUN_ID"] else { throw XCTSkip("Writing is not asked for") }
+        let r = repo(place[0], place[1], "main"), ours = "merge-test/\(run)/ours", theirs = "merge-test/\(run)/theirs"
+        struct Made: Decodable { var sha: String }
+        struct Commit: Decodable, Sendable { struct Parent: Decodable, Sendable { var sha: String }; var parents: [Parent] }
+
+        func commit(_ files: [String: String], _ parents: [String]) async throws -> String {
+            let items = files.sorted { $0.key < $1.key }.map { JSON.object(["path": .string($0.key), "mode": .string("100644"), "type": .string("blob"), "content": .string($0.value)]) }
+            let tree = try JSONDecoder().decode(Made.self, from: try await c.send("POST", "\(r.path)/git/trees", body: .object(["tree": .array(items)]))).sha
+            return try JSONDecoder().decode(Made.self, from: try await c.send("POST", "\(r.path)/git/commits", body: .object(["message": .string("Merge test"), "tree": .string(tree), "parents": .array(parents.map { .string($0) })]))).sha
+        }
+        func branch(_ name: String, _ sha: String) async throws { try await c.send("POST", "\(r.path)/git/refs", body: .object(["ref": .string("refs/heads/\(name)"), "sha": .string(sha)])) }
+        func tidy() async { for name in [ours, theirs] { _ = try? await c.send("DELETE", "\(r.path)/git/refs/heads/\(name)") } }
+
+        do {
+            let start = try await commit(["a.txt": "one\ntwo\nthree\nfour\nfive\nsix\nseven\n", "gone.txt": "old\n", "keep.txt": "same\n"], [])
+            let left = try await commit(["a.txt": "ONE\ntwo\nthree\nfour\nfive\nsix\nleft é\n", "keep.txt": "same\n", "left.txt": "l\n"], [start])
+            let right = try await commit(["a.txt": "one\ntwo\nTHREE\nfour\nfive\nsix\nright\n", "gone.txt": "new\n", "keep.txt": "same\n", "right.txt": "r\n"], [start])
+            try await branch(ours, left)
+            try await branch(theirs, right)
+
+            let plan = try await c.planMerge(r, branch: ours, base: theirs)
+            XCTAssertEqual(plan.conflicts.map(\.path).sorted(), ["a.txt", "gone.txt"])
+            let text = "ONE\ntwo\nTHREE\nfour\nfive\nsix\nleft é\nright\n"
+            let made = try await c.commitMerge(r, plan, choices: ["a.txt": .text(text, mode: "100644"), "gone.txt": .delete], message: "Merge test")
+
+            let after = try await c.planMerge(r, branch: ours, base: theirs)
+            XCTAssertEqual(after.branchSHA, made)
+            XCTAssertEqual(after.baseSHA, right, "the base must not move")
+            XCTAssertTrue(after.conflicts.isEmpty && after.settled.isEmpty, "everything of the base is in the branch")
+            let parents = try await c.get("\(r.path)/git/commits/\(made)", as: Commit.self).value.parents.map(\.sha)
+            XCTAssertEqual(parents, [left, right])
+            struct Tree: Decodable, Sendable { struct Item: Decodable, Sendable { var path: String; var sha: String }; var tree: [Item] }
+            let items = try await c.get("\(r.path)/git/trees/\(made)", as: Tree.self).value.tree
+            XCTAssertEqual(items.map(\.path).sorted(), ["a.txt", "keep.txt", "left.txt", "right.txt"])
+            let written = try await c.blob(r, items.first { $0.path == "a.txt" }?.sha ?? "")
+            XCTAssertEqual(String(decoding: written, as: UTF8.self), text)
+
+            // The first plan is out of date now, so it must not overwrite anything.
+            do {
+                try await c.commitMerge(r, plan, choices: ["a.txt": .text("lost\n", mode: "100644"), "gone.txt": .delete], message: "Merge test")
+                XCTFail("an old plan was written")
+            } catch GitHubError.rejected(let why) { print("LIVE refused: \(why)") }
+            let still = try await c.planMerge(r, branch: ours, base: theirs).branchSHA
+            XCTAssertEqual(still, made)
+            print("LIVE merge written and checked")
+        } catch {
+            await tidy()
+            throw error
+        }
+        await tidy()
     }
 }

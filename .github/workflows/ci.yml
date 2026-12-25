@@ -35,6 +35,24 @@ jobs:
       - uses: actions/checkout@v7
       - run: swift test
 
+  # Resolves a conflict on the real GitHub, on two branches it makes and deletes. By hand, or with [merge live] in the message.
+  merge:
+    name: Merge on GitHub
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[merge live]')
+    runs-on: ubuntu-latest
+    container: swift:6.0
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      SHIPDECK_CORE_ONLY: "1"
+      SHIPDECK_LIVE_TOKEN: ${{ github.token }}
+      SHIPDECK_WRITE_REPO: ${{ github.repository }}
+      SHIPDECK_PLAN: "mohitkap12-a11y/macpeek claude/vigilant-rubin-kee6ws main"
+    steps:
+      - uses: actions/checkout@v7
+      - run: swift test --filter "testMergeIsWritten|testPlanOfARealMerge"
+
   app:
     name: Mac app
     needs: core
