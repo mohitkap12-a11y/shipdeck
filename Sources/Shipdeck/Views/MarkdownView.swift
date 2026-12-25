@@ -148,7 +148,7 @@ private struct Details: View {
 // MARK: - Pictures
 
 private struct PictureRow: View {
-    let pictures: [Picture]
+    let pictures: [WebPicture]
 
     var body: some View {
         // Badges stand in a row, screenshots below each other.
@@ -162,7 +162,7 @@ private struct PictureRow: View {
 
 private struct RemotePicture: View {
     @Environment(\.openURL) private var openURL
-    let picture: Picture
+    let picture: WebPicture
     @State private var image: NSImage?
     @State private var isGone = false
 

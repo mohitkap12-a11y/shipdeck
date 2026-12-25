@@ -11,7 +11,7 @@ public struct Span: Hashable, Sendable {
     public var strike = false
     public var link: URL?
     public var tone: Tone?
-    public var picture: Picture?
+    public var picture: WebPicture?
 
     public init(_ text: String, bold: Bool = false, code: Bool = false, link: URL? = nil, tone: Tone? = nil) {
         self.text = text
@@ -22,7 +22,7 @@ public struct Span: Hashable, Sendable {
     }
 }
 
-public struct Picture: Hashable, Sendable {
+public struct WebPicture: Hashable, Sendable {
     public var url: URL
     public var words: String
     public var link: URL?
@@ -355,7 +355,7 @@ public enum HTMLReader {
                 case "img":
                     guard let url = e.attributes["src"].flatMap(address) else { continue }
                     s.text = ""
-                    s.picture = Picture(url: url, words: e.attributes["alt"] ?? "", link: look.link, width: e.attributes["width"].flatMap { Double($0.filter { $0.isNumber || $0 == "." }) })
+                    s.picture = WebPicture(url: url, words: e.attributes["alt"] ?? "", link: look.link, width: e.attributes["width"].flatMap { Double($0.filter { $0.isNumber || $0 == "." }) })
                     out.append(s)
                     continue
                 case "relative-time", "time-ago", "local-time", "time":

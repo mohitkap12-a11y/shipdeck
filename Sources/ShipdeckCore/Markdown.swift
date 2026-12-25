@@ -30,7 +30,7 @@ public indirect enum MarkdownBlock: Hashable, Sendable {
     /// The header is empty when the table has none.
     case table(header: [Rich], rows: [[Rich]])
     case details(summary: Rich, [MarkdownBlock])
-    case pictures([Picture])
+    case pictures([WebPicture])
     case rule
 }
 

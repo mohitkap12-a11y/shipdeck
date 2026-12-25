@@ -511,7 +511,7 @@ final class HTMLReaderTests: XCTestCase {
             ]),
             .code(.spans([Span("let", tone: .keyword), Span(" a "), Span("=", tone: .constant), Span(" 1;")])),
             .table(header: [.spans([Span("A")]), .spans([Span("B")])], rows: [[.spans([Span("1")]), .spans([])]]),
-            .pictures([Picture(url: URL(string: "https://camo.githubusercontent.com/x")!, words: "Build", link: URL(string: "https://ci.example.com"), width: 90)]),
+            .pictures([WebPicture(url: URL(string: "https://camo.githubusercontent.com/x")!, words: "Build", link: URL(string: "https://ci.example.com"), width: 90)]),
         ])
     }
 
