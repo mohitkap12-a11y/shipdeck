@@ -33,7 +33,7 @@ func at(_ s: TimeInterval) -> Date { t0.addingTimeInterval(s) }
 func repo(_ name: String = "demo", isPrivate: Bool = false, org: Bool = false, admin: Bool = true) -> Repo {
     Repo(accountID: "me@github.com", number: 1, owner: "me", name: name, ownerIsOrg: org, isPrivate: isPrivate, webURL: URL(string: "https://github.com/me/\(name)")!, canAdmin: admin)
 }
-func run(_ n: Int, _ state: CheckState, from: TimeInterval, to: TimeInterval, sha: String = "abc", workflow: Int = 7, attempt: Int = 1) -> WorkflowRun {
+func wf(_ n: Int, _ state: CheckState, from: TimeInterval, to: TimeInterval, sha: String = "abc", workflow: Int = 7, attempt: Int = 1) -> WorkflowRun {
     WorkflowRun(repoID: repo().id, number: n, workflowID: workflow, attempt: attempt, name: "CI", branch: "x", headSHA: sha, state: state, startedAt: at(from), updatedAt: at(to), webURL: repo().webURL)
 }
 func pull(_ n: Int, _ state: PullState = .open, sha: String = "abc", branch: String = "claude/x", created: TimeInterval = 0) -> PullRequest {
@@ -150,7 +150,7 @@ final class ModelTests: XCTestCase {
 
 final class DeckTests: XCTestCase {
     func testReportsOnlyWhatChanged() {
-        let old = [run(1, .running, from: 0, to: 0)], new = [run(1, .failed, from: 0, to: 60), run(2, .running, from: 50, to: 50)]
+        let old = [wf(1, .running, from: 0, to: 0)], new = [wf(1, .failed, from: 0, to: 60), wf(2, .running, from: 50, to: 50)]
         let events = Changes.events(repo: repo(), oldPulls: [], newPulls: [pull(9)], oldRuns: old, newRuns: new, now: at(61))
         XCTAssertEqual(Set(events.map(\.kind)), [.pullOpened, .runFailed, .runStarted])
         XCTAssertEqual(events.first { $0.kind == .runFailed }?.pull, 9)
@@ -159,7 +159,7 @@ final class DeckTests: XCTestCase {
     }
 
     func testRerunIsNews() {
-        let events = Changes.events(repo: repo(), oldPulls: [], newPulls: [], oldRuns: [run(1, .failed, from: 0, to: 60)], newRuns: [run(1, .running, from: 90, to: 90, attempt: 2)], now: at(91))
+        let events = Changes.events(repo: repo(), oldPulls: [], newPulls: [], oldRuns: [wf(1, .failed, from: 0, to: 60)], newRuns: [wf(1, .running, from: 90, to: 90, attempt: 2)], now: at(91))
         XCTAssertEqual(events.map(\.kind), [.runStarted])
     }
 
@@ -177,9 +177,9 @@ final class DeckTests: XCTestCase {
     }
 
     func testEstimateUsesTheMiddleOfPastRuns() {
-        let past = [run(1, .passed, from: 0, to: 100), run(2, .passed, from: 0, to: 120), run(3, .passed, from: 0, to: 900), run(4, .failed, from: 0, to: 5)]
-        XCTAssertEqual(Estimate.duration(of: run(9, .running, from: 1000, to: 1000), in: past), 120)
-        XCTAssertEqual(Estimate.remaining(run(9, .running, from: 1000, to: 1000), in: past, now: at(1050)), 70)
+        let past = [wf(1, .passed, from: 0, to: 100), wf(2, .passed, from: 0, to: 120), wf(3, .passed, from: 0, to: 900), wf(4, .failed, from: 0, to: 5)]
+        XCTAssertEqual(Estimate.duration(of: wf(9, .running, from: 1000, to: 1000), in: past), 120)
+        XCTAssertEqual(Estimate.remaining(wf(9, .running, from: 1000, to: 1000), in: past, now: at(1050)), 70)
     }
 
     func testReadiness() {
@@ -192,12 +192,12 @@ final class DeckTests: XCTestCase {
     }
 
     func testLanesNeverOverlapAndStayPut() {
-        let a = run(1, .passed, from: 0, to: 100), b = run(2, .running, from: 50, to: 50), c = run(3, .passed, from: 130, to: 150)
+        let a = wf(1, .passed, from: 0, to: 100), b = wf(2, .running, from: 50, to: 50), c = wf(3, .passed, from: 130, to: 150)
         let first = Lanes.place([a, b, c], previous: [:], from: at(-10), now: at(200), rows: 3)
         let rows = Dictionary(uniqueKeysWithValues: first.map { ($0.run.number, $0.row) })
         XCTAssertNotEqual(rows[1], rows[2])
         XCTAssertEqual(first.count, 3)
-        let kept = Lanes.place([b, c, run(4, .running, from: 190, to: 190)], previous: Dictionary(uniqueKeysWithValues: first.map { ($0.run.id, $0.row) }), from: at(110), now: at(200), rows: 3)
+        let kept = Lanes.place([b, c, wf(4, .running, from: 190, to: 190)], previous: Dictionary(uniqueKeysWithValues: first.map { ($0.run.id, $0.row) }), from: at(110), now: at(200), rows: 3)
         XCTAssertEqual(kept.first { $0.run.number == 2 }?.row, rows[2])
         XCTAssertEqual(kept.first { $0.run.number == 3 }?.row, rows[3])
     }
