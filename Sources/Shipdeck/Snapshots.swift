@@ -68,17 +68,19 @@ final class Snapshots {
                 }
             }
 
-            if look == "dark", let pull = store.openPulls.values.flatMap({ $0 }).first(where: { $0.number == 211 }), let session = store.shelf.merges[pull.id], let file = session.plan.conflicts.first {
+            if let pull = store.openPulls.values.flatMap({ $0 }).first(where: { $0.number == 211 }), let session = store.shelf.merges[pull.id], let file = session.plan.conflicts.first {
                 store.open(pull)
                 await pause(0.6)
-                await take("conflicted-dark", window)
+                await take("conflicted-\(look)", window)
                 store.openConflicts(pull)
+                session.file = file.path
                 session.set(.ours, file, MergeSession.open(in: file)[0])
+                session.set(.theirs, file, MergeSession.open(in: file)[1])
                 await pause(1)
-                await take("conflicts-dark", window)
+                await take("conflicts-\(look)", window)
                 session.file = session.plan.conflicts.last?.path
                 await pause(0.6)
-                await take("conflict-deleted-dark", window)
+                await take("conflict-deleted-\(look)", window)
             }
 
             store.showsLive = true

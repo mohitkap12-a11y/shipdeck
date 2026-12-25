@@ -7,6 +7,8 @@ public struct DiffLine: Hashable, Sendable {
     public var old: Int?
     public var new: Int?
     public var text: String
+    /// Character offsets of the words that changed.
+    public var marks: [Range<Int>] = []
 
     public init(_ kind: Kind, old: Int? = nil, new: Int? = nil, _ text: String) {
         self.kind = kind
@@ -38,7 +40,25 @@ public enum Diff {
                 new += 1
             }
         }
+        mark(&out)
         return out
+    }
+
+    /// Where removed lines are followed by added ones, finds the words that changed.
+    private static func mark(_ lines: inout [DiffLine]) {
+        var i = 0
+        while i < lines.count {
+            guard lines[i].kind == .removed else { i += 1; continue }
+            var removed: [Int] = [], added: [Int] = []
+            while i < lines.count, lines[i].kind == .removed || lines[i].kind == .note { if lines[i].kind == .removed { removed.append(i) }; i += 1 }
+            while i < lines.count, lines[i].kind == .added || lines[i].kind == .note { if lines[i].kind == .added { added.append(i) }; i += 1 }
+            guard !added.isEmpty else { continue }
+            var r = 0, a = 0
+            for pair in Words.pairs(removed.map { lines[$0].text }, added.map { lines[$0].text }) {
+                if let left = pair.left { lines[removed[r]].marks = left.marks; r += 1 }
+                if let right = pair.right { lines[added[a]].marks = right.marks; a += 1 }
+            }
+        }
     }
 }
 

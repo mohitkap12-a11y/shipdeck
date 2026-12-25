@@ -267,6 +267,19 @@ private struct CodeLines: View {
     }
 }
 
+/// A line of code with a wash when it differs from the other version, and a stronger color on the words that do.
+private struct Marked: View {
+    let line: MarkedLine
+    let path: String
+    let isMarked: Bool
+
+    var body: some View {
+        Text(line.text.isEmpty ? AttributedString(" ") : Diffs.colored(line.text, path, line.marks, Theme.amberMark)).font(.system(size: 12, design: .monospaced)).textSelection(.enabled)
+            .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 12).padding(.vertical, 2)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(isMarked ? Theme.amberWash : .clear)
+    }
+}
+
 /// One conflict: both versions side by side, and the result once it is decided.
 private struct Question: View {
     let session: MergeSession
@@ -290,16 +303,29 @@ private struct Question: View {
 
     private var versions: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top, spacing: 0) {
-                side(session.plan.branch, conflict.ours, .ours)
+            HStack(spacing: 0) {
+                heading(session.plan.branch, .ours)
                 Rectangle().fill(Theme.border).frame(width: 1)
-                side(session.plan.base, conflict.theirs, .theirs)
+                heading(session.plan.base, .theirs)
             }
-            .fixedSize(horizontal: false, vertical: true)
+            .frame(height: 44).background(Theme.muted).hairline(.bottom)
+            // Matching lines sit next to each other, and what differs between them is highlighted.
+            LazyVStack(spacing: 0) {
+                ForEach(Array(Diffs.pairs(conflict).enumerated()), id: \.offset) { i, pair in
+                    HStack(alignment: .top, spacing: 0) {
+                        cell(pair.left, pair.isSame, isEmpty: conflict.ours.isEmpty && i == 0)
+                        Rectangle().fill(Theme.border).frame(width: 1)
+                        cell(pair.right, pair.isSame, isEmpty: conflict.theirs.isEmpty && i == 0)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+            }
             if showsBefore {
                 VStack(alignment: .leading, spacing: 0) {
                     Text("Before both changes").caption().padding(.horizontal, 12).padding(.vertical, 6)
-                    lines(conflict.before)
+                    ForEach(Array(Words.touched(conflict.before, by: [conflict.ours, conflict.theirs]).enumerated()), id: \.offset) { _, item in
+                        Marked(line: item.line, path: file.path, isMarked: item.isTouched)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading).background(Theme.muted).hairline(.top)
             }
@@ -313,21 +339,26 @@ private struct Question: View {
                 Spacer()
                 if !conflict.before.isEmpty { Button(showsBefore ? "Hide Original" : "Show Original") { showsBefore.toggle() }.buttonStyle(DeckButton()) }
             }
-            .padding(10).background(Theme.amberWash).hairline(.top)
+            .padding(10).background(Theme.muted).hairline(.top)
         }
     }
 
-    private func side(_ name: String, _ text: [String], _ pick: MergeSession.Pick) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
-                Text(name).font(.system(size: 12, weight: .medium, design: .monospaced)).lineLimit(1).truncationMode(.middle)
-                Spacer(minLength: 4)
-                Button("Use This") { choose(pick) }.buttonStyle(DeckButton(kind: .go))
-            }
-            .padding(.leading, 12).padding(.trailing, 8).frame(height: 44).background(Theme.muted).hairline(.bottom)
-            lines(text)
+    private func heading(_ name: String, _ pick: MergeSession.Pick) -> some View {
+        HStack(spacing: 8) {
+            Text(name).font(.system(size: 12, weight: .medium, design: .monospaced)).lineLimit(1).truncationMode(.middle)
+            Spacer(minLength: 4)
+            Button("Use This") { choose(pick) }.buttonStyle(DeckButton(kind: .go))
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .padding(.leading, 12).padding(.trailing, 8).frame(maxWidth: .infinity)
+    }
+
+    @ViewBuilder private func cell(_ line: MarkedLine?, _ isSame: Bool, isEmpty: Bool) -> some View {
+        if let line {
+            Marked(line: line, path: file.path, isMarked: !isSame)
+        } else {
+            Text(isEmpty ? "Nothing here. These lines are removed." : " ").font(.system(size: 12)).italic().foregroundStyle(Theme.secondary)
+                .padding(.horizontal, 12).padding(.vertical, 2).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(Theme.muted.opacity(0.5))
+        }
     }
 
     @ViewBuilder private func lines(_ text: [String]) -> some View {

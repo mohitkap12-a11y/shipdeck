@@ -167,7 +167,7 @@ struct DiffRow: View {
                 }
             }
             .frame(width: 24, height: 20)
-            Text(line.kind == .hunk || line.kind == .note ? AttributedString(line.text) : Diffs.colored(line.text, path))
+            Text(line.kind == .hunk || line.kind == .note ? AttributedString(line.text) : Diffs.colored(line.text, path, line.marks, line.kind == .added ? Theme.greenMark : Theme.redMark))
                 .foregroundStyle(line.kind == .hunk || line.kind == .note ? Theme.secondary : Theme.text)
                 .textSelection(.enabled).fixedSize(horizontal: false, vertical: true).padding(.vertical, 2).frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -209,6 +209,28 @@ enum Diffs {
         if colors.count > 20_000 { colors = [:] }
         let made = Parsed.join(Syntax.spans(text, path: path))
         colors[key] = made
+        return made
+    }
+
+    /// The same, with the words that differ highlighted.
+    static func colored(_ text: String, _ path: String, _ marks: [Range<Int>], _ color: Color) -> AttributedString {
+        var made = colored(text, path)
+        if marks.isEmpty { return made }
+        let count = made.characters.count
+        for mark in marks where mark.upperBound <= count {
+            let start = made.index(made.startIndex, offsetByCharacters: mark.lowerBound)
+            made[start..<made.index(start, offsetByCharacters: mark.count)].backgroundColor = color
+        }
+        return made
+    }
+
+    private static var paired: [MergeConflict: [LinePair]] = [:]
+
+    static func pairs(_ conflict: MergeConflict) -> [LinePair] {
+        if let hit = paired[conflict] { return hit }
+        if paired.count > 200 { paired = [:] }
+        let made = Words.pairs(conflict.ours, conflict.theirs)
+        paired[conflict] = made
         return made
     }
 }

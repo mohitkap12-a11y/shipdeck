@@ -21,6 +21,10 @@ enum Theme {
     static let greenWash = color(0xDAFBE1, 0x12261E)
     static let amber = color(0x9A6700, 0xD29922)
     static let amberWash = color(0xFFF8C5, 0x272115)
+    /// Behind the words that differ, on the wash of the same color.
+    static let amberMark = color(0xF0D98C, 0x5C430F)
+    static let greenMark = color(0xABF2BC, 0x1F5A32)
+    static let redMark = color(0xFFC1BA, 0x72262A)
     static let red = color(0xD1242F, 0xF85149)
     static let redFill = color(0xCF222E, 0xDA3633)
     static let redWash = color(0xFFEBE9, 0x25171C)
