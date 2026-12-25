@@ -156,7 +156,7 @@ struct TimelineDTO: Decodable, Sendable {
         let who = actor?.login ?? user?.login ?? author?.login ?? author?.name ?? "Someone"
         func item(_ kind: TimelineItem.Kind, _ date: Date?, by name: String? = nil, text: String? = nil, sha: String? = nil) -> TimelineItem? {
             guard let date else { return nil }
-            return TimelineItem(id: "\(event ?? "")-\(id.map(String.init) ?? sha ?? String(index))", kind: kind, actor: name ?? who, date: date, text: text, sha: sha)
+            return TimelineItem(id: "\(event ?? "")-\(id.map(String.init) ?? sha ?? String(index))", kind: kind, actor: name ?? Agent.detect(login: who, branch: "")?.name ?? who, date: date, text: text, sha: sha)
         }
         let words = body?.trimmingCharacters(in: .whitespacesAndNewlines)
         let text = words?.isEmpty == false ? words : nil

@@ -47,7 +47,7 @@ enum SampleData {
         ])
         b.timeline(resize, [
             .init(id: "c", kind: .commit, actor: "Codex", date: b.ago(228), text: "Round columns after scaling, not before", sha: "e8810f4"),
-            .init(id: "m", kind: .comment, actor: "Claude Code", date: b.ago(2900), text: "Same rounding is used in the tab bar. Worth sharing the helper."),
+            .init(id: "m", kind: .comment, actor: "Claude Code", date: b.ago(2900), text: SampleData.review),
         ])
         b.logText = "pane.rs:214 resize_splits_on_dpi_change\nassertion failed: cols == 120\n  left: 119, right: 120\nProcess completed with exit code 101."
         let tabs = b.pull(kiln, 92, "Restore tabs after a restart", "claude/restore-tabs", 7 * 3600, 264, 12, 8)
@@ -191,4 +191,33 @@ enum SampleData {
             store.events = all.sorted { $0.date > $1.date }
         }
     }
+}
+
+extension SampleData {
+    /// What review bots really write: hidden comments, folded parts, tables and HTML.
+    static let review = """
+    <!-- review-summary -->
+    ### Review of `pane.rs`
+    Rounding **after** scaling is right. The tab bar uses the same sum, so share the helper.
+
+    - [x] Column width rounds once
+    - [ ] Tab bar still rounds twice
+      - see `tabs.rs`, line 88
+
+    | Check | Status | Commit |
+    | --- | --- | --- |
+    | Code review | <strong>Passed</strong><br/>1 suggestion | `e8810f4` |
+    | Security | Passed | `e8810f4` |
+
+    ```rust
+    let cols = (width / cell).round() as u16;
+    ```
+
+    <details>
+    <summary><strong>How this was tested</strong></summary>
+
+    > Windows 11 at 150% and 175%.
+
+    </details>
+    """
 }

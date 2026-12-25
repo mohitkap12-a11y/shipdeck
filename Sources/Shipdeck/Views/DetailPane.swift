@@ -44,6 +44,8 @@ private struct PullDetailView: View {
     @Environment(DeckStore.self) private var store
     let pull: PullRequest
 
+    private func branchPage(_ branch: String) -> URL? { store.repos[pull.repoID]?.webURL.appending(path: "tree/\(branch)") }
+
     var body: some View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 10) {
@@ -52,6 +54,13 @@ private struct PullDetailView: View {
                         .font(.system(size: 20, weight: .semibold)).lineLimit(3).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Button { NSWorkspace.shared.open(pull.webURL) } label: { HStack(spacing: 6) { IconView(icon: .external, size: 14); Text("Open on GitHub") } }.buttonStyle(DeckButton())
+                    if pull.state.isOpen {
+                        let busy = store.isPending("close|\(pull.id)")
+                        Button { store.askClose(pull) } label: {
+                            HStack(spacing: 6) { IconView(icon: .closed, size: 14).foregroundStyle(Theme.red); Text(busy ? "Closing…" : "Close…") }
+                        }
+                        .buttonStyle(DeckButton()).disabled(busy).help("Close this pull request without merging")
+                    }
                     Menu { PullMenu(pull: pull) } label: { IconView(icon: .more) }
                         .menuStyle(.button).buttonStyle(DeckButton()).menuIndicator(.hidden).fixedSize().help("More actions")
                 }
@@ -59,9 +68,10 @@ private struct PullDetailView: View {
                     HStack(spacing: 6) { IconView(icon: pull.state.icon, size: 14); Text(pull.state.label).fontWeight(.medium) }
                         .foregroundStyle(.white).padding(.horizontal, 10).frame(height: 26).background(pull.state.fill, in: Capsule())
                     HStack(spacing: 8) {
-                        Text(pull.branch).font(.system(size: 12, design: .monospaced)).foregroundStyle(Theme.accent).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                        // A finished pull request's branch is often deleted, so only an open one links to it.
+                        CodeLink(text: pull.branch, url: pull.state.isOpen ? branchPage(pull.branch) : nil, help: "Open this branch on GitHub", copies: "Copy Branch Name").truncationMode(.middle)
                         Text("into")
-                        Text(pull.base).font(.system(size: 12, design: .monospaced)).foregroundStyle(Theme.accent).lineLimit(1)
+                        CodeLink(text: pull.base, url: branchPage(pull.base), help: "Open this branch on GitHub", copies: "Copy Branch Name")
                     }
                     Spacer(minLength: 8)
                     if let d = store.details[pull.id] {
@@ -85,6 +95,30 @@ private struct PullDetailView: View {
                 ActionsColumn(pull: pull).frame(width: 340)
             }
             .frame(maxHeight: .infinity).hairline(.top)
+        }
+    }
+}
+
+/// Blue text in code type, such as a commit or a branch. Opens on GitHub.
+private struct CodeLink: View {
+    let text: String
+    let url: URL?
+    let help: String
+    let copies: String
+    var full: String?
+    @State private var over = false
+
+    var body: some View {
+        Button { if let url { NSWorkspace.shared.open(url) } } label: {
+            Text(text).font(.system(size: 12, design: .monospaced)).foregroundStyle(url == nil ? Theme.secondary : Theme.accent).underline(over && url != nil).lineLimit(1).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).disabled(url == nil)
+        .onHover { over = $0; if url != nil { if $0 { NSCursor.pointingHand.push() } else { NSCursor.pop() } } }
+        .onDisappear { if over, url != nil { NSCursor.pop() } }
+        .help(url == nil ? "" : help)
+        .contextMenu {
+            if let url { Button("Open on GitHub") { NSWorkspace.shared.open(url) } }
+            Button(copies) { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(full ?? text, forType: .string) }
         }
     }
 }
@@ -169,7 +203,7 @@ private struct Activity: View {
 
     private struct Entry: Identifiable {
         var id: String; var date: Date; var icon: Icon; var tint: Color; var wash: Color
-        var who: String; var what: String; var text: String?; var sha: String?; var isLive = false
+        var who: String; var what: String; var text: String?; var sha: String?; var title: String?; var isLive = false
     }
 
     var body: some View {
@@ -206,7 +240,7 @@ private struct Activity: View {
             let approved = item.kind == .approved
             return Entry(
                 id: item.id, date: item.date, icon: icon(item.kind), tint: approved ? .white : Theme.secondary, wash: approved ? Theme.greenFill : Theme.control,
-                who: store.accounts.contains { $0.login == item.actor } ? "You" : item.actor, what: item.action, text: item.kind == .commit ? nil : item.text, sha: item.sha.map { "\($0.prefix(7)) \(item.text ?? "")" }
+                who: store.accounts.contains { $0.login == item.actor } ? "You" : item.actor, what: item.action, text: item.kind == .commit ? nil : item.text, sha: item.kind == .commit ? item.sha : nil, title: item.kind == .commit ? item.text : nil
             )
         }
         for run in store.runs(for: pull) {
@@ -259,24 +293,15 @@ private struct Activity: View {
                     Text(e.date == .distantFuture ? "now" : Clock.ago(e.date, now: store.now)).caption().monospacedDigit()
                 }
                 if let sha = e.sha {
-                    let parts = sha.split(separator: " ", maxSplits: 1).map(String.init)
                     HStack(spacing: 8) {
-                        Text(parts.first ?? "").font(.system(size: 12, design: .monospaced)).foregroundStyle(Theme.accent)
-                        Text(parts.count > 1 ? parts[1] : "").font(.system(size: 12)).lineLimit(1)
+                        CodeLink(text: String(sha.prefix(7)), url: pull.webURL.appending(path: "commits/\(sha)"), help: "Open this commit on GitHub", copies: "Copy Commit ID", full: sha)
+                        Text(e.title ?? "").font(.system(size: 12)).lineLimit(1).textSelection(.enabled)
                     }
                 }
-                if let text = e.text {
-                    Text(Self.markdown(text)).textSelection(.enabled).lineLimit(14).fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 12).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Theme.muted, in: RoundedRectangle(cornerRadius: 8)).overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.hairline) }
-                }
+                if let text = e.text { CommentBody(text: text) }
             }
             .padding(.top, 4).padding(.bottom, 14)
         }
-    }
-
-    private static func markdown(_ text: String) -> AttributedString {
-        (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text)
     }
 }
 

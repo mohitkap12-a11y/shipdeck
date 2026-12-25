@@ -220,15 +220,18 @@ private struct TabPicker: View {
 private struct PullRow: View {
     @Environment(DeckStore.self) private var store
     let pull: PullRequest
+    @State private var over = false
 
     var body: some View {
         let parts = store.parts(for: pull)
+        let canClose = pull.state.isOpen && (over || store.selectedPull == pull.id)
         RowButton(isSelected: store.selectedPull == pull.id, radius: 0) { store.select(pull: pull.id) } label: {
             HStack(alignment: .top, spacing: 10) {
                 IconView(icon: pull.state.icon).foregroundStyle(pull.state.color).padding(.top, 1)
                     .accessibilityElement().accessibilityLabel(pull.state.label)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(pull.title).fontWeight(.semibold).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                        .padding(.trailing, pull.state.isOpen ? 24 : 0) // room for the close button, so nothing moves when it shows
                     Text("#\(String(pull.number)) by \(pull.author), \(Clock.ago(pull.closedAt ?? pull.createdAt, now: store.now)) ago").caption().monospacedDigit().lineLimit(1)
                     if !parts.isEmpty {
                         HStack(spacing: 8) {
@@ -242,6 +245,14 @@ private struct PullRow: View {
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
         }
+        .overlay(alignment: .topTrailing) {
+            if pull.state.isOpen {
+                IconButton(icon: .closed, help: "Close Pull Request…") { store.askClose(pull) }
+                    .disabled(store.isPending("close|\(pull.id)"))
+                    .opacity(canClose ? 1 : 0).padding(.top, 7).padding(.trailing, 8)
+            }
+        }
+        .onHover { over = $0 }
         .hairline(.bottom)
         .contextMenu { PullMenu(pull: pull) }
     }

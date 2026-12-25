@@ -379,3 +379,74 @@ final class ReleaseNotesTests: XCTestCase {
         }
     }
 }
+
+final class MarkdownTests: XCTestCase {
+    /// Written by Codex on a real pull request.
+    func testReadsAReviewBotsComment() {
+        let blocks = Markdown.parse("""
+        <!-- codex-pull-request-review-summary -->
+        <!-- codex-review-state:v1 {"code_review":{"status":"failed"}} -->
+
+        <details>
+        <summary><strong>Codex Review Summary</strong>: ❌ Failed</summary>
+
+        This comment shows the latest activity.
+
+        | Review | Status | Commit |
+        | --- | --- | --- |
+        | 📝 **Code Review** | ❌ **Failed** <relative-time datetime="2026-12-08T20:28:30.272593Z">2026-12-08T20:28:30.272593Z</relative-time><br/>Comment `@codex review` to try again. | `cb657fd` |
+
+        <details> <summary>ℹ️ About Codex in GitHub</summary>
+        <br/>
+
+        [Settings](https://example.com/settings)
+        </details>
+        </details>
+        """)
+        XCTAssertEqual(blocks.count, 1)
+        guard case .details(let summary, let inside)? = blocks.first else { return XCTFail("\(blocks)") }
+        XCTAssertEqual(summary, "**Codex Review Summary**: ❌ Failed")
+        XCTAssertEqual(inside.count, 3)
+        guard inside.count == 3, case .table(let header, let rows) = inside[1], case .details(let about, let rest) = inside[2] else { return XCTFail("\(inside)") }
+        XCTAssertEqual(header, ["Review", "Status", "Commit"])
+        XCTAssertEqual(rows.count, 1)
+        XCTAssertTrue(rows[0][1].hasPrefix("❌ **Failed** "), rows[0][1])
+        XCTAssertTrue(rows[0][1].contains("Dec 2026"), rows[0][1])
+        XCTAssertTrue(rows[0][1].hasSuffix("\nComment `@codex review` to try again."), rows[0][1])
+        XCTAssertEqual(about, "ℹ️ About Codex in GitHub")
+        XCTAssertEqual(rest, [.paragraph("[Settings](https://example.com/settings)")])
+    }
+
+    func testListsTasksAndCode() {
+        let blocks = Markdown.parse("## Title ##\nText\nmore\n- one\n  - two\n  goes on\n\n- [x] done\n\n1. first\n```swift\n<!-- stays --> <b>\n```\n---\n> [!NOTE]\n> Careful")
+        XCTAssertEqual(blocks, [
+            .heading(2, "Title"),
+            .paragraph("Text\nmore"),
+            .list([
+                .init(marker: .bullet, depth: 0, text: "one"), .init(marker: .bullet, depth: 1, text: "two\ngoes on"),
+                .init(marker: .task(done: true), depth: 0, text: "done"), .init(marker: .number(1), depth: 0, text: "first"),
+            ]),
+            .code("<!-- stays --> <b>"),
+            .rule,
+            .quote([.paragraph("**Note**\nCareful")]),
+        ])
+    }
+
+    func testInlineHTMLAndLinks() {
+        XCTAssertEqual(Markdown.inline("Use Array<Int>, not `<b>x</b>`"), "Use Array<Int>, not `<b>x</b>`")
+        XCTAssertEqual(Markdown.inline("<b>Bold</b> and <code>code</code>"), "**Bold** and `code`")
+        XCTAssertEqual(Markdown.inline("See https://example.com/a_b?x=1."), "See <https://example.com/a_b?x=1>.")
+        XCTAssertEqual(Markdown.inline("[docs](https://example.com)"), "[docs](https://example.com)")
+        XCTAssertEqual(Markdown.inline("![shot](https://example.com/a.png)"), "[shot](https://example.com/a.png)")
+        XCTAssertEqual(Markdown.inline("<a href=\"https://example.com\"><img alt=\"Badge\" src=\"https://example.com/b.svg\"></a>"), "[Badge](https://example.com)")
+    }
+
+    func testBrokenInputStillEnds() {
+        for text in ["<details>", "</details>", "```\nopen", "|a|b|\n|-|-|", "<summary>x</summary>", "- ", ">", "`", "<!-- open"] { _ = Markdown.parse(text) }
+        XCTAssertEqual(Markdown.parse("| a | b \\| c |\n|---|---|\n| 1 |"), [.table(header: ["a", "b | c"], rows: [["1", ""]])])
+    }
+
+    func testBotsGetTheirName() {
+        XCTAssertEqual(Agent.detect(login: "chatgpt-codex-connector[bot]", branch: "")?.name, "Codex")
+    }
+}
