@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shipdeck: a live Mac dashboard for your GitHub work</title>
+<meta name="description" content="Shipdeck is a native Mac app that shows the pull requests, Actions and repository health of all your GitHub accounts in one live window.">
+<meta name="theme-color" content="#0b1826">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Shipdeck: a live Mac dashboard for your GitHub work">
+<meta property="og:description" content="Pull requests, Actions and repository health from every account, live in one native window.">
+<meta property="og:image" content="https://mohitkap12-a11y.github.io/shipdeck/img/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://mohitkap12-a11y.github.io/shipdeck/">
+<link rel="icon" type="image/png" href="img/icon-64.png">
+<link rel="apple-touch-icon" href="img/icon-256.png">
+<link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script>document.documentElement.classList.add('js')</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="img/icon-64.png" width="32" height="32" alt="">Shipdeck</a>
+    <nav aria-label="Main">
+      <a href="#tour">Tour</a>
+      <a href="#live">Live view</a>
+      <a href="#insights">Insights</a>
+      <a href="#details">Details</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+
+<section class="hero" id="top">
+  <canvas id="harbor" aria-hidden="true"></canvas>
+  <div class="wrap">
+    <div class="hero-copy">
+      <h1>Your GitHub work, live on one deck</h1>
+      <p>Shipdeck is a Mac app for people who run several coding agents at once. It shows every pull request and every build from all your accounts while they happen.</p>
+      <div class="actions">
+        <a class="btn solid" data-download href="#live">Try the live view</a>
+        <span class="hint" data-soon>The Mac download opens with version 1.0.</span>
+      </div>
+    </div>
+  </div>
+  <button class="pause" id="pause" type="button" aria-pressed="false">Pause animation</button>
+</section>
+
+<section class="tour" id="tour" aria-label="Tour">
+  <div class="stage">
+    <div class="wrap">
+      <ol class="chapters">
+        <li class="on"><h2>Repositories sort themselves by what is happening</h2><p>The one your agents pushed to a second ago is on top. Pick it to see its open and past pull requests, with one segment for every job.</p></li>
+        <li><h2>Failed builds explain themselves</h2><p>The lines around the error are already there, next to the button that runs the job again. You decide before you open a browser.</p></li>
+        <li><h2>Twelve minutes of builds at a glance</h2><p>Each run is a bar that grows toward now. The dashed part is how long it still needs, going by its last runs.</p></li>
+        <li><h2>Repository settings get a second pair of eyes</h2><p>Open branches, idle keys and loose tokens are listed with the exact change that fixes them.</p></li>
+      </ol>
+      <div class="window">
+        <img class="on" src="img/dashboard.webp" width="2880" height="1800" alt="Shipdeck window with repositories on the left, pull requests in the middle and one pull request with its running jobs on the right">
+        <img src="img/failure.webp" width="2880" height="1800" loading="lazy" alt="A failed Windows job with the error from its log and a Re-run Job button">
+        <img src="img/live.webp" width="2880" height="1800" loading="lazy" alt="The live view with every run of the last twelve minutes on a timeline">
+        <img src="img/insights.webp" width="2880" height="1800" loading="lazy" alt="A list of repository problems with the change that fixes the selected one">
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="live" id="live">
+  <div class="wrap">
+    <div class="live-head">
+      <h2>The live view, running on this page</h2>
+      <p>Start a build and watch it grow. Then break one and run it again.</p>
+      <div class="actions">
+        <button class="btn solid" id="start" type="button">Start a build</button>
+        <button class="btn line" id="break" type="button">Break a build</button>
+      </div>
+    </div>
+    <div class="strip" id="strip">
+      <div class="capsule" aria-live="polite"><span class="ring"></span><strong></strong><span class="what"></span><span class="left"></span><i></i></div>
+      <div class="lanes"><div class="ticks" aria-hidden="true"></div><div class="now" aria-hidden="true"></div></div>
+      <div class="toast" role="status" hidden>
+        <svg width="20" height="20" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M2.343 13.657A8 8 0 1 1 13.658 2.343 8 8 0 0 1 2.343 13.657ZM6.03 4.97a.75.75 0 0 0-1.06 1.06L6.94 8 4.97 9.97a.75.75 0 1 0 1.06 1.06L8 9.06l1.97 1.97a.75.75 0 1 0 1.06-1.06L9.06 8l1.97-1.97a.75.75 0 1 0-1.06-1.06L8 6.94Z"/></svg>
+        <div><strong></strong><span></span><button class="btn line small" type="button">Re-run job</button></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="insights" id="insights">
+  <div class="wrap">
+    <div class="insights-head">
+      <h2>Thirteen repository checks, each with a way to fix it</h2>
+      <p>Shipdeck compares every repository you manage with GitHub’s own guides. Where it can make the change, it shows you what will be different and waits for your yes. Where only you can, it gives you the steps.</p>
+    </div>
+    <ul class="checks">
+      <li><span>Direct pushes to main</span><b data-from="Allowed">Blocked</b></li>
+      <li><span>Default workflow token</span><b data-from="Read and write">Read only</b></li>
+      <li><span>Unused deploy key</span><b data-from="Can write">Deleted</b></li>
+      <li><span>Secret push protection</span><b data-from="Off">On</b></li>
+      <li><span>Third-party actions</span><b data-from="Follow a tag">Pinned</b></li>
+      <li><span>Dependabot alerts</span><b data-from="Off">On</b></li>
+      <li><span>Outside admin</span><b data-from="Admin">Write</b></li>
+      <li><span>Merged branches</span><b data-from="Pile up">Deleted</b></li>
+    </ul>
+  </div>
+</section>
+
+<section class="details" id="details">
+  <div class="wrap">
+    <h2>Made for a Mac, and for a long day next to your editor</h2>
+    <dl>
+      <div><dt>Native</dt><dd>Written in SwiftUI. No browser inside. Light and dark follow your Mac.</dd></div>
+      <div><dt>Private</dt><dd>It talks to GitHub and to nothing else. Your sign-in stays in the Mac’s Keychain.</dd></div>
+      <div><dt>Quick to notice</dt><dd>Repositories with running work are checked every 5 seconds. Quiet ones wait their turn.</dd></div>
+      <div><dt>Several accounts</dt><dd>Switch with <kbd>⌘</kbd><kbd>2</kbd> or see them all together with <kbd>⌘</kbd><kbd>1</kbd>. GitHub Enterprise Server works too.</dd></div>
+      <div><dt>Asks first</dt><dd>Merging, closing, deleting and changing a setting each wait for your yes, in a sheet that says what will change.</dd></div>
+      <div><dt>In the menu bar</dt><dd>Close the window and the count of running builds stays there. Failures send a notification.</dd></div>
+    </dl>
+    <p class="needs">Needs macOS 14 or later on Apple silicon.</p>
+  </div>
+</section>
+
+<section class="close" id="get">
+  <div class="wrap">
+    <img src="img/icon-512.webp" width="512" height="512" loading="lazy" alt="Shipdeck icon: a ship whose decks are three progress bars">
+    <div>
+      <h2>Shipdeck 1.0 is being loaded</h2>
+      <p>The first version is in testing. The download button appears here on the day it ships.</p>
+      <a class="btn solid" data-download href="#live">Try the live view</a>
+    </div>
+  </div>
+  <svg class="sea" viewBox="0 0 2880 120" preserveAspectRatio="none" aria-hidden="true"><path d="M0 60q90-44 180 0t180 0 180 0 180 0 180 0 180 0 180 0 180 0 180 0 180 0 180 0 180 0 180 0 180 0 180 0 180 0V120H0Z"/></svg>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>© 2026 Mohit Kapoor. Shipdeck is not affiliated with GitHub. GitHub is a trademark of GitHub, Inc.</p>
+    <p>Icons in the app: Octicons, MIT license. Typeface: Archivo, SIL Open Font License.</p>
+  </div>
+</footer>
+<script src="config.js"></script>
+<script src="harbor.js" defer></script>
+<script src="page.js" defer></script>
+</body>
+</html>
