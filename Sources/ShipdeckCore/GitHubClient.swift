@@ -303,6 +303,8 @@ public final class URLSessionTransport: NSObject, Transport, URLSessionTaskDeleg
 // MARK: - Small helpers
 
 public enum GitHubDate {
+    public static func text(_ date: Date) -> String { date.formatted(.iso8601) }
+
     public static func parse(_ text: String) -> Date? {
         if let date = try? Date(text, strategy: .iso8601) { return date }
         return try? Date(text, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true))

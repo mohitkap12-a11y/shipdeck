@@ -34,6 +34,16 @@ final class LiveTests: XCTestCase {
         }
     }
 
+    func testShipped() async throws {
+        let c = try client(), start = Date()
+        var r = repo("sharkdp", "bat", "master")
+        r.pushedAt = Date()
+        let data = try await c.shipped("sharkdp", repos: [r], since: nil)
+        let report = ShippedReport.make([data], period: .month, now: Date(), me: ["sharkdp"])
+        print("LIVE shipped in \(Int(Date().timeIntervalSince(start)))s: \(data.pulls.count) in 60 days, \(report.headline). \(report.comparison) commits \(data.commits), releases \(data.releases.count), authors \(report.authors.map { "\($0.name) \($0.merged)" })")
+        XCTAssertFalse(data.commits.isEmpty)
+    }
+
     func testNeedsAndSearch() async throws {
         let c = try client(), facts = try await c.pullFacts("apple")
         print("LIVE facts \(facts.count), with checks \(facts.filter { $0.checks != nil }.count), conflicts \(facts.filter { $0.mergeable == false }.count), needs \(Dictionary(grouping: facts.compactMap { Need.of($0, me: "apple", canPush: true) }, by: { $0 }).mapValues(\.count))")
