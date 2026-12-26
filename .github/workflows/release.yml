@@ -79,6 +79,7 @@ jobs:
         env:
           CERT_P12: ${{ secrets.DEVELOPER_ID_CERT_P12_BASE64 }}
           CERT_PASSWORD: ${{ secrets.DEVELOPER_ID_CERT_PASSWORD }}
+          SIGN_IDENTITY: ${{ secrets.DEVELOPER_ID_IDENTITY }}
         run: |
           set -euo pipefail
           KEYCHAIN="$RUNNER_TEMP/build.keychain"
@@ -91,6 +92,13 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
           security list-keychains -d user -s "$KEYCHAIN" login.keychain
           rm "$RUNNER_TEMP/cert.p12"
+          # Names of certificates are public: they are in every signed app.
+          FOUND="$(security find-identity -p codesigning "$KEYCHAIN")"
+          if ! grep -qF "\"$SIGN_IDENTITY\"" <<< "$FOUND"; then
+            echo "::error::DEVELOPER_ID_IDENTITY (${#SIGN_IDENTITY} characters) names no certificate in the .p12. It has to be the text between the quotes below, without the quotes."
+            echo "$FOUND"
+            exit 1
+          fi
 
       - name: Build and sign
         env:
