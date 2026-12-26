@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// What people get in one place right now.
 public struct OutletReading: Codable, Hashable, Sendable {
