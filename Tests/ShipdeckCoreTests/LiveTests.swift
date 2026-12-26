@@ -12,6 +12,45 @@ final class LiveTests: XCTestCase {
         Repo(accountID: "ci@github.com", number: 1, owner: owner, name: name, defaultBranch: branch, webURL: URL(string: "https://github.com/\(owner)/\(name)")!)
     }
 
+    /// Reads this repository as a product, and a few others whose ways of shipping are well known.
+    func testProducts() async throws {
+        let c = try client(), mine = repo("mohitkap12-a11y", "shipdeck", "main")
+        let latest = try await c.latest([mine, repo("sharkdp", "bat", "master"), repo("octocat", "Hello-World", "master")])
+        print("LIVE latest:", latest.mapValues { "\($0.tag ?? "-") \($0.hasReleaseWorkflow)" })
+        let out = try XCTUnwrap(latest[mine.id]), tag = try XCTUnwrap(out.tag)
+        let (product, found) = try await c.discover(mine, tagPrefix: "v")
+        print("LIVE shipdeck goes to:", found.map { "\($0.outlet.id) \($0.isSure) \($0.file)" }, product.workflow as Any, product.notesPath ?? "-", product.versionFiles)
+        XCTAssertEqual(product.workflow?.publishes, "Create the GitHub release")
+        XCTAssertEqual(product.workflow?.secrets.count, 6)
+        XCTAssertEqual(product.outlets.map(\.kind), [.website, .feed, .github])
+        let waiting = try await c.waiting(mine, since: tag)
+        print("LIVE since \(tag):", waiting.words, waiting.changes.prefix(4).map(\.title))
+        XCTAssertFalse(waiting.head.isEmpty)
+        let facts = try await c.releaseFacts(mine, product, tag: tag, head: waiting.head)
+        XCTAssertTrue(facts.isTagTaken)
+        print("LIVE secrets visible:", facts.secrets as Any)
+        let known = [KnownVersion(try XCTUnwrap(out.version), tag: tag)]
+        for outlet in product.outlets where outlet.kind != .github {
+            let r = await OutletReader().read(outlet, known: known)
+            print("LIVE \(outlet.id): \(r.version.map(String.init(describing:)) ?? "-") \(r.note) \(r.problem ?? "")")
+            XCTAssertEqual(r.version, out.version, outlet.id)
+        }
+        let first = try await c.waiting(repo("octocat", "Hello-World", "master"), since: nil)
+        XCTAssertFalse(first.changes.isEmpty)
+        let bat = repo("sharkdp", "bat", "master"), news = try await c.waiting(bat, since: try XCTUnwrap(latest[bat.id]?.tag))
+        let next = NextRelease.make(last: latest[bat.id]?.version, waiting: news, log: try await c.words(bat, "CHANGELOG.md", ref: "master"))
+        print("LIVE bat next: \(next.version), \(news.words), \(next.why), left out \(next.left.count)")
+    }
+
+    func testWellKnownPlacesAnswer() async throws {
+        _ = try client()
+        for outlet in [Outlet(.npm, "typescript"), Outlet(.npm, "@types/node"), Outlet(.pypi, "requests"), Outlet(.crates, "serde"), Outlet(.homebrew, "gh"), Outlet(.homebrew, "visual-studio-code"), Outlet(.homebrew, "hashicorp/tap/terraform"), Outlet(.docker, "alpine")] {
+            let r = await OutletReader().read(outlet, known: [])
+            print("LIVE \(outlet.id): \(r.version.map(String.init(describing:)) ?? "-") \(r.problem ?? "")")
+            XCTAssertNotNil(r.version, outlet.id)
+        }
+    }
+
     /// Asks GitHub for a code with Shipdeck's own client ID. Fails when the ID is wrong or Device Flow is off.
     func testSignInIsSetUp() async throws {
         _ = try client()

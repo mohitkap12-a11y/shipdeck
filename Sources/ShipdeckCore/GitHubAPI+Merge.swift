@@ -4,9 +4,9 @@ import Foundation
 // commit. This is what "Resolve conflicts" does on github.com.
 
 extension GitHubClient {
-    private struct Head: Sendable { var sha: String; var tree: String }
+    struct Head: Sendable { var sha: String; var tree: String }
 
-    private func head(_ repo: Repo, _ branch: String) async throws -> Head {
+    func head(_ repo: Repo, _ branch: String) async throws -> Head {
         struct Ref: Decodable, Sendable { struct Object: Decodable, Sendable { var sha: String }; var object: Object }
         struct Commit: Decodable, Sendable { struct Tree: Decodable, Sendable { var sha: String }; var tree: Tree }
         let sha = try await get("\(repo.path)/git/ref/heads/\(Self.escape(branch))", as: Ref.self).value.object.sha
