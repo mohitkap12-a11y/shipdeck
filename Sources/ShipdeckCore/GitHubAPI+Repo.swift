@@ -353,7 +353,6 @@ extension GitHubClient {
 
     public func run(_ repo: Repo, _ number: Int) async throws -> WorkflowRun { try await get("\(repo.path)/actions/runs/\(number)", as: RunDTO.self).value.model(repo) }
     public func log(_ repo: Repo, job: Int) async throws -> [LogLine] { JobLog.parse(try await text("\(repo.path)/actions/jobs/\(job)/logs")) }
-    public func start(_ repo: Repo, workflow: Int, ref: String) async throws { try await send("POST", "\(repo.path)/actions/workflows/\(workflow)/dispatches", body: .object(["ref": .string(ref)])) }
     public func rerunAll(_ repo: Repo, run: Int) async throws { try await send("POST", "\(repo.path)/actions/runs/\(run)/rerun") }
 
     public func artifacts(_ repo: Repo, run: Int) async throws -> [Artifact] {

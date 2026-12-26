@@ -34,6 +34,23 @@ final class LiveTests: XCTestCase {
         }
     }
 
+    func testNeedsAndSearch() async throws {
+        let c = try client(), facts = try await c.pullFacts("apple")
+        print("LIVE facts \(facts.count), with checks \(facts.filter { $0.checks != nil }.count), conflicts \(facts.filter { $0.mergeable == false }.count), needs \(Dictionary(grouping: facts.compactMap { Need.of($0, me: "apple", canPush: true) }, by: { $0 }).mapValues(\.count))")
+        XCTAssertFalse(facts.isEmpty)
+        let found = try await c.find("concurrency", owners: ["apple"])
+        print("LIVE found \(found.count): \(found.prefix(2).map(\.id))")
+        XCTAssertFalse(found.isEmpty)
+    }
+
+    func testFormsOfRealWorkflows() async throws {
+        let c = try client()
+        for (owner, name, branch) in [("swiftlang", "swift-format", "main"), ("cli", "cli", "trunk"), ("home-assistant", "core", "dev")] {
+            let forms = try await c.forms(repo(owner, name, branch), ref: branch)
+            for f in forms { print("LIVE form \(name) \(f.workflow.path.split(separator: "/").last ?? ""): \(f.inputs.map { "\($0.name)=\($0.kind)\($0.isRequired ? "!" : "")" })") }
+        }
+    }
+
     func testPullRequestPages() async throws {
         let c = try client(), r = repo("cli", "cli", "trunk")
         var words = 0, lineTalks = 0

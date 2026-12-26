@@ -144,7 +144,7 @@ public actor GitHubClient {
     }
 
     @discardableResult
-    public func graphQL(_ query: String, variables: [String: JSON]) async throws -> Data {
+    public func graphQL(_ query: String, variables: [String: JSON], allowsGaps: Bool = false) async throws -> Data {
         var request = URLRequest(url: URL(string: graphQLURL)!)
         request.httpMethod = "POST"
         request.httpBody = try JSONEncoder().encode(JSON.object(["query": .string(query), "variables": .object(variables)]))
@@ -154,16 +154,17 @@ public actor GitHubClient {
         try await check(response, data)
 
         // GraphQL reports failures with status 200 and an `errors` list.
-        struct Reply: Decodable { struct Failure: Decodable { var message: String }; var errors: [Failure]? }
-        if let failure = (try? JSONDecoder().decode(Reply.self, from: data))?.errors?.first {
+        struct Reply: Decodable { struct Failure: Decodable { var message: String }; struct Any: Decodable {}; var errors: [Failure]?; var data: Any? }
+        // An organization with single sign-on hides its part and still answers the rest. That is good enough for a list.
+        if let reply = try? JSONDecoder().decode(Reply.self, from: data), let failure = reply.errors?.first, !(allowsGaps && reply.data != nil) {
             throw GitHubError.rejected(failure.message)
         }
         return data
     }
 
     /// Reads with GraphQL, for the few things REST does not tell.
-    func ask<T: Decodable & Sendable>(_ query: String, variables: [String: JSON], as type: T.Type = T.self) async throws -> T {
-        do { return try Self.plainDecoder.decode(DataBox<T>.self, from: try await graphQL(query, variables: variables)).data } catch let error as GitHubError { throw error } catch { throw GitHubError.unreadable }
+    func ask<T: Decodable & Sendable>(_ query: String, variables: [String: JSON], allowsGaps: Bool = false, as type: T.Type = T.self) async throws -> T {
+        do { return try Self.plainDecoder.decode(DataBox<T>.self, from: try await graphQL(query, variables: variables, allowsGaps: allowsGaps)).data } catch let error as GitHubError { throw error } catch { throw GitHubError.unreadable }
     }
 
     // MARK: Plumbing
