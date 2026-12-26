@@ -11,7 +11,7 @@ struct MenuPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            let live = Array(store.allLiveRuns.prefix(6)), needs = store.needsYou
+            let live = Array(store.allLiveRuns.prefix(6)), needs = store.needed
             if store.accounts.isEmpty {
                 Text("Add a GitHub account to see your builds here.").foregroundStyle(Theme.secondary).padding(10)
             } else {
@@ -19,17 +19,22 @@ struct MenuPanel: View {
                 ForEach(live) { run in LiveRow(run: run) { show(); store.open(run) } }
                 if !needs.isEmpty {
                     line
-                    Text("Needs you").fontWeight(.semibold).padding(.horizontal, 10).padding(.vertical, 4)
-                    ForEach(needs, id: \.pull.id) { item in
-                        RowButton(radius: 8) { show(); store.open(item.pull) } label: {
+                    HStack {
+                        Text("Needs you").fontWeight(.semibold)
+                        Spacer()
+                        if needs.count > 5 { Button("Show All \(needs.count)") { show(); store.showNeeds() }.buttonStyle(.plain).foregroundStyle(Theme.accent) }
+                    }
+                    .padding(.horizontal, 10).padding(.vertical, 4)
+                    ForEach(needs.prefix(5)) { item in
+                        RowButton(radius: 8) { show(); store.overview = .needs; store.showsLive = false; store.select(need: item) } label: {
                             HStack(alignment: .top, spacing: 10) {
-                                StateIcon(state: item.state).padding(.top, 1)
+                                IconView(icon: item.need.icon).foregroundStyle(item.need.color).padding(.top, 1)
                                 VStack(alignment: .leading, spacing: 1) {
-                                    (Text(store.repos[item.pull.repoID]?.name ?? "").fontWeight(.semibold) + Text(" #\(String(item.pull.number))").foregroundStyle(Theme.secondary)).lineLimit(1)
+                                    (Text(item.repo.name).fontWeight(.semibold) + Text(" #\(String(item.facts.number))").foregroundStyle(Theme.secondary)).lineLimit(1)
                                     Text(item.reason).caption()
                                 }
                                 Spacer()
-                                Text(Clock.ago(item.pull.updatedAt, now: store.now)).caption().monospacedDigit()
+                                Text(Clock.ago(item.facts.updatedAt, now: store.now)).caption().monospacedDigit()
                             }
                             .padding(.horizontal, 10).padding(.vertical, 7)
                         }
@@ -97,7 +102,7 @@ struct MenuBarLabel: View {
 
     var body: some View {
         let count = store.allLiveRuns.count
-        let failing = store.needsYou.contains { $0.state == .failed }
+        let failing = store.needed.contains { $0.need == .failing }
         HStack(spacing: 4) {
             Image(nsImage: Self.glyph(alert: failing && count == 0))
             if count > 0 { Text("\(count)").monospacedDigit() }

@@ -83,6 +83,24 @@ enum SampleData {
         found(site) { $0.orgRequiresTwoFactor = false }
 
         fillShelf(store, now: now, wake: wake, resize: resize, tide: tide, kiln: kiln)
+        func facts(_ pull: PullRequest, _ repo: Repo, _ change: (inout PullFacts) -> Void = { _ in }) -> PullFacts {
+            var f = PullFacts(repo: repo.fullName, number: pull.number, title: pull.title, author: pull.authorLogin, branch: pull.branch, isDraft: pull.state == .draft, updatedAt: pull.updatedAt)
+            change(&f)
+            return f
+        }
+        store.needFacts = [
+            me.id: [
+                facts(battery, tide) { $0.decision = "APPROVED" }, facts(resize, kiln) { $0.checks = .failed }, facts(tabs, kiln), facts(tone, field),
+                facts(video, press) { $0.decision = "CHANGES_REQUESTED" }, facts(layers, atlas) { $0.checks = .failed }, facts(poll, tide), facts(wake, tide), facts(logs, tide),
+            ],
+            studio.id: [facts(price, site) { $0.asksMe = true }],
+        ]
+        store.shelf.forms["forms|\(tide.id)|main"] = [WorkflowForm(workflow: Workflow(id: 9, name: "Release", path: ".github/workflows/release.yml"), inputs: [
+            WorkflowInput(name: "version", about: "Version to release", isRequired: true, value: "2.4.0"),
+            WorkflowInput(name: "channel", about: "Who gets it", kind: .choice(["beta", "everyone"]), value: "beta"),
+            WorkflowInput(name: "dry-run", about: "Build and sign, but publish nothing", kind: .toggle, value: "true"),
+            WorkflowInput(name: "notes", about: "Extra line for the release notes"),
+        ])]
         store.shelf.licenses["licenses|\(me.id)"] = [License(key: "mit", name: "MIT License"), License(key: "apache-2.0", name: "Apache License 2.0"), License(key: "gpl-3.0", name: "GNU General Public License v3.0"), License(key: "mpl-2.0", name: "Mozilla Public License 2.0"), License(key: "unlicense", name: "The Unlicense")]
         store.shelf.license["license|\(me.id)|mit"] = License(
             key: "mit", name: "MIT License", description: "A short license that lets people do almost anything with the code, as long as they keep the copyright line.",

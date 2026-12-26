@@ -33,7 +33,7 @@ extension DetailPane {
     }
 
     private var nothing: some View {
-        Text(store.section == .insights || store.showsAllInsights ? "Nothing to fix here." : "Pick something on the left to see it here.")
+        Text(store.overview == .needs ? (store.needed.isEmpty ? "All caught up." : "Pick a pull request on the left to see it here.") : store.section == .insights || store.showsAllInsights ? "Nothing to fix here." : "Pick something on the left to see it here.")
             .foregroundStyle(Theme.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

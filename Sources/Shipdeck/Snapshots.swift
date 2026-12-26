@@ -100,6 +100,22 @@ final class Snapshots {
             }
             store.pinned = []
 
+            store.showNeeds()
+            await pause(0.8)
+            await take("needs-\(look)", window)
+            store.isSearching = true
+            await pause(0.8)
+            await take("search-\(look)", window)
+            store.isSearching = false
+            if let tide = store.repos.values.first(where: { $0.name == "tidewater" }) {
+                store.go(.actions, in: tide.id)
+                store.compose = .workflow
+                await pause(1)
+                await take("workflow-\(look)", window)
+                store.compose = nil
+                await pause(0.8)
+            }
+
             store.showsLive = true
             await pause(0.8)
             await take("live-\(look)", window)

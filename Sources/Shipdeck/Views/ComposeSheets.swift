@@ -172,17 +172,68 @@ private struct StartWorkflow: View {
     @Environment(DeckStore.self) private var store
     @State private var picked: Int?
     @State private var ref = ""
+    /// What was typed, by workflow and input, so switching back and forth loses nothing.
+    @State private var typed: [String: String] = [:]
 
     var body: some View {
         if let repo = store.currentRepo {
-            let all = (store.shelf.workflows["workflows|\(repo.id)"] ?? []).filter(\.isActive)
-            let workflow = all.first { $0.id == picked } ?? all.first { $0.id == store.runsWorkflow } ?? all.first
-            Frame(title: "Run a workflow", button: "Run Workflow", isReady: workflow != nil, send: { if let workflow { store.start(workflow, on: ref) } }) {
-                Picker("Workflow", selection: Binding { workflow?.id ?? 0 } set: { picked = $0 }) { ForEach(all) { Text($0.name).tag($0.id) } }
-                BranchPicker(repo: repo.id, current: ref) { ref = $0 }
-                Text("Only a workflow with a workflow_dispatch trigger can be run by hand. It starts with the default value of each input.").foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
+            let key = "forms|\(repo.id)|\(ref)", forms = store.shelf.forms[key]
+            let form = forms.flatMap { all in all.first { $0.id == picked } ?? all.first { $0.id == store.runsWorkflow } ?? all.first }
+            let isReady = form.map { f in f.inputs.allSatisfy { $0.problem(value(f, $0)) == nil } } ?? false
+            Frame(title: "Run a workflow", button: "Run Workflow", isReady: isReady, send: {
+                guard let form else { return }
+                store.start(form.workflow, on: ref, inputs: Dictionary(form.inputs.map { ($0.name, value(form, $0)) }.filter { !$0.1.isEmpty }, uniquingKeysWith: { a, _ in a }))
+            }) {
+                HStack(spacing: 8) { Text("Branch").frame(width: 72, alignment: .leading); BranchPicker(repo: repo.id, current: ref) { ref = $0 } }
+                if let forms, let form {
+                    HStack(spacing: 8) {
+                        Text("Workflow").frame(width: 72, alignment: .leading)
+                        Picker("Workflow", selection: Binding { form.id } set: { picked = $0 }) { ForEach(forms) { Text($0.workflow.name).tag($0.id) } }.labelsHidden()
+                    }
+                    if form.inputs.isEmpty {
+                        Text("This workflow asks for nothing.").foregroundStyle(Theme.secondary)
+                    } else {
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 14) { ForEach(form.inputs) { field($0, form, repo) } }.padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .frame(height: min(CGFloat(form.inputs.count) * 68 + 14, 340)).background(Theme.canvas, in: RoundedRectangle(cornerRadius: 8)).overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.border) }
+                    }
+                } else if forms != nil {
+                    Text("No workflow on this branch can be run by hand. One can be once it has a workflow_dispatch trigger.").foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
+                } else { Waiting(key: key) { read(repo) }.frame(height: 80) }
             } extra: { EmptyView() }
             .onAppear { ref = repo.defaultBranch; store.load(\.branches, "branches|\(repo.id)", repo) { try await $0.branches(repo) } }
+            .onChange(of: ref) { read(repo) }
+        }
+    }
+
+    private func read(_ repo: Repo) {
+        let ref = ref
+        store.load(\.forms, "forms|\(repo.id)|\(ref)", repo) { try await $0.forms(repo, ref: ref) }
+        store.load(\.environments, "environments|\(repo.id)", repo, once: true) { try await $0.environments(repo) }
+    }
+
+    private func value(_ form: WorkflowForm, _ input: WorkflowInput) -> String { typed["\(form.id)|\(input.name)"] ?? input.value }
+
+    @ViewBuilder private func field(_ input: WorkflowInput, _ form: WorkflowForm, _ repo: Repo) -> some View {
+        let text = Binding { value(form, input) } set: { typed["\(form.id)|\(input.name)"] = $0 }
+        VStack(alignment: .leading, spacing: 5) {
+            if input.kind == .toggle {
+                Toggle(isOn: Binding { text.wrappedValue == "true" } set: { text.wrappedValue = $0 ? "true" : "false" }) { Text(input.about.isEmpty ? input.name : input.about).fixedSize(horizontal: false, vertical: true) }.toggleStyle(.checkbox).help(input.name)
+            } else {
+                HStack(spacing: 6) {
+                    Text(input.about.isEmpty ? input.name : input.about).fontWeight(.medium).fixedSize(horizontal: false, vertical: true)
+                    if let problem = input.problem(text.wrappedValue) { Text(problem).font(.system(size: 12)).foregroundStyle(problem == "Needed" ? Theme.secondary : Theme.red) }
+                }
+                .help(input.name)
+                switch input.kind {
+                case .choice(let all): Picker(input.name, selection: text) { ForEach(all, id: \.self) { Text($0).tag($0) } }.labelsHidden().fixedSize()
+                case .environment:
+                    let all = store.shelf.environments["environments|\(repo.id)"] ?? []
+                    if all.isEmpty { Line(prompt: "Environment", text: text) } else { Picker(input.name, selection: text) { Text("None").tag(""); ForEach(all, id: \.self) { Text($0).tag($0) } }.labelsHidden().fixedSize() }
+                default: Line(prompt: input.name, text: text)
+                }
+            }
         }
     }
 }

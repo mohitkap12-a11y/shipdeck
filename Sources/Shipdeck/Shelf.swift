@@ -23,6 +23,8 @@ final class Shelf {
     var runs: [String: [WorkflowRun]] = [:]
     var logs: [String: [LogLine]] = [:]
     var artifacts: [String: [Artifact]] = [:]
+    var forms: [String: [WorkflowForm]] = [:]
+    var environments: [String: [String]] = [:]
     var licenses: [String: [License]] = [:]
     var license: [String: License] = [:]
     var plans: [String: MergePlan] = [:]

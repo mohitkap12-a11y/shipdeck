@@ -51,6 +51,8 @@ struct Saved: Codable {
     var ignored: Set<String> = []
     /// Optional, because files from before pins existed do not have it.
     var pinned: [String]?
+    var needFacts: [String: [PullFacts]]?
+    var hiddenNeeds: Set<String>?
     var events: [DeckEvent] = []
     var readAt: Date = .distantPast
     var selectedRepo: String?

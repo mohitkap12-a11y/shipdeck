@@ -55,6 +55,10 @@ final class DeckStore {
     var ignored: Set<Insight.ID> = []
     /// Repositories kept at the top of the list, in this order.
     var pinned: [Repo.ID] = []
+    /// Open pull requests of each account, as GitHub's search sees them.
+    var needFacts: [Account.ID: [PullFacts]] = [:]
+    var hiddenNeeds: Set<String> = []
+    var needsProblem: String?
     var events: [DeckEvent] = []
     var readAt: Date = .distantPast
 
@@ -80,7 +84,14 @@ final class DeckStore {
     /// Words to put into the comment box, such as a quote.
     var prefill: String?
     private(set) var shelf = Shelf()
-    var showsAllInsights = false
+    /// A page about all repositories at once, in place of a single one.
+    enum Overview { case needs, insights }
+    var overview: Overview?
+    var showsAllInsights: Bool {
+        get { overview == .insights }
+        set { overview = newValue ? .insights : nil }
+    }
+    var isSearching = false
     var showsLive = false
     var filter = ""
     let updates = Updates()
@@ -104,6 +115,7 @@ final class DeckStore {
     @ObservationIgnored var clients: [Account.ID: GitHubClient] = [:]
     @ObservationIgnored var loops: [Account.ID: Task<Void, Never>] = [:]
     @ObservationIgnored var nextCheck: [Repo.ID: Date] = [:]
+    @ObservationIgnored var nextNeeds: [Account.ID: Date] = [:]
     @ObservationIgnored var askedSHAs: Set<String> = []
     @ObservationIgnored var saveTask: Task<Void, Never>?
     @ObservationIgnored var bannerTask: Task<Void, Never>?
@@ -155,6 +167,9 @@ final class DeckStore {
         checkedAt = [:]
         ignored = []
         pinned = []
+        needFacts = [:]
+        hiddenNeeds = []
+        overview = nil
         events = []
         readAt = .distantPast
         scope = nil
@@ -323,20 +338,6 @@ final class DeckStore {
     var notableEvents: [DeckEvent] { events.filter(\.isNotable) }
     var unread: Int { notableEvents.filter { $0.date > readAt }.count }
 
-    /// What needs a person: failures first, then anything ready to merge.
-    var needsYou: [(pull: PullRequest, reason: String, state: CheckState)] {
-        let open = openPulls.values.flatMap { $0 }.sorted { $0.updatedAt > $1.updatedAt }
-        let failed = open.compactMap { p -> (PullRequest, String, CheckState)? in
-            guard case .failing(let n, _) = readiness(p) else { return nil }
-            return (p, n == 1 ? "1 check failed" : "\(n) checks failed", .failed)
-        }
-        let ready = open.compactMap { p -> (PullRequest, String, CheckState)? in
-            guard case .ready(let n) = readiness(p), n > 0 else { return nil }
-            return (p, "Ready to merge", .passed)
-        }
-        return (failed + ready).prefix(5).map { ($0.0, $0.1, $0.2) }
-    }
-
     // MARK: Moving around
 
     func select(repo: Repo.ID) {
@@ -417,7 +418,10 @@ final class DeckStore {
 
     /// Moves the selection with the arrow keys.
     func step(_ by: Int) {
-        if showsAllInsights || section == .insights {
+        if overview == .needs {
+            let list = needed
+            if let next = neighbour(of: selectedPull, in: list.map(\.id), by), let item = list.first(where: { $0.id == next }) { select(need: item) }
+        } else if showsAllInsights || section == .insights {
             let ids = visibleInsights.map(\.id)
             if let next = neighbour(of: currentInsight?.id, in: ids, by) { selectedInsight = next }
         } else if section != .pulls, let repo = selectedRepo {

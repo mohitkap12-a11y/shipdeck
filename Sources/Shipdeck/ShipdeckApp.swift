@@ -107,6 +107,7 @@ struct DeckCommands: Commands {
             Button("Add Account…") { store.isAddingAccount = true }.keyboardShortcut("n")
         }
         CommandGroup(after: .textEditing) {
+            Button("Search Everything…") { Motion.run(Motion.quick) { store.isSearching.toggle() } }.keyboardShortcut("k").disabled(store.accounts.isEmpty)
             Button("Filter Repositories") { NotificationCenter.default.post(name: .focusFilter, object: nil) }.keyboardShortcut("f")
         }
         CommandGroup(before: .toolbar) {
@@ -114,6 +115,7 @@ struct DeckCommands: Commands {
             Button("Past Pull Requests") { store.showsLive = false; store.show(.past) }
             ForEach(RepoSection.allCases.dropFirst().dropLast()) { s in Button(s.title) { store.go(s) } }
             Button("Back") { store.back() }.disabled(store.trail.isEmpty)
+            Button("Needs You") { store.showNeeds() }.keyboardShortcut("n", modifiers: [.command, .shift])
             Button("Insights") { store.showAllInsights() }.keyboardShortcut("i", modifiers: [.command, .shift])
             Button(store.showsLive ? "Close Full Live View" : "Open Full Live View") { Motion.run(Motion.enter) { store.showsLive.toggle() } }.keyboardShortcut("l")
             Button(isLiveOpen ? "Collapse Live Panel" : "Expand Live Panel") { store.showsLive = false; Motion.run(Motion.enter) { isLiveOpen.toggle() } }.keyboardShortcut("l", modifiers: [.command, .shift])

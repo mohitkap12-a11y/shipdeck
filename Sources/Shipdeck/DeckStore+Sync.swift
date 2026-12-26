@@ -21,6 +21,8 @@ extension DeckStore {
         checkedAt = saved.checkedAt
         ignored = saved.ignored
         pinned = saved.pinned ?? []
+        needFacts = saved.needFacts ?? [:]
+        hiddenNeeds = saved.hiddenNeeds ?? []
         // Shipdeck can add a license itself now. Look at these repositories again.
         for (id, found) in insights where found.contains(where: { $0.rule == "license" && $0.fix == nil }) { checkedAt[id] = nil }
         events = saved.events
@@ -76,6 +78,8 @@ extension DeckStore {
         clients[account.id] = nil
         health[account.id] = nil
         rates[account.id] = nil
+        needFacts[account.id] = nil
+        nextNeeds[account.id] = nil
         Vault.remove(account)
         accounts.removeAll { $0.id == account.id }
         let gone = Set(repos.values.filter { $0.accountID == account.id }.map(\.id))
@@ -98,6 +102,7 @@ extension DeckStore {
     /// Asks about everything again now, for ⌘R.
     func syncNow() {
         nextCheck.removeAll()
+        nextNeeds.removeAll()
         for account in accounts { connect(account) }
     }
 
@@ -112,6 +117,7 @@ extension DeckStore {
                     nextList = Date().addingTimeInterval(isWindowVisible ? 30 : 120)
                 }
                 try await refreshDue(account, client)
+                try await refreshNeeds(account, client)
                 await note(.ok(Date()), account, client)
                 try await checkStaleInsights(account)
                 try await Task.sleep(for: .seconds(1))
@@ -371,7 +377,7 @@ extension DeckStore {
             if jobs.count > kept.count + 60 { jobs = kept }
             let copy = Saved(
                 accounts: accounts, scope: scope, repos: Array(repos.values), openPulls: openPulls, pastPulls: pastPulls, runs: runs, jobs: kept,
-                insights: insights, checkedAt: checkedAt, ignored: ignored, pinned: pinned, events: events, readAt: readAt, selectedRepo: selectedRepo, selectedPull: selectedPull
+                insights: insights, checkedAt: checkedAt, ignored: ignored, pinned: pinned, needFacts: needFacts, hiddenNeeds: hiddenNeeds, events: events, readAt: readAt, selectedRepo: selectedRepo, selectedPull: selectedPull
             )
             await Task.detached(priority: .utility) { copy.write() }.value
         }

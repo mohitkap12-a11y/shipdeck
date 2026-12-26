@@ -209,10 +209,10 @@ extension DeckStore {
         perform("rerun|\(run.id)", home, { try await $0.rerunAll(home, run: run.number) })
     }
 
-    func start(_ workflow: Workflow, on ref: String) {
+    func start(_ workflow: Workflow, on ref: String, inputs: [String: String]) {
         guard let home = currentRepo else { return }
         perform("start|\(home.id)", home, { client in
-            try await client.start(home, workflow: workflow.id, ref: ref)
+            try await client.start(home, workflow: workflow.id, ref: ref, inputs: inputs)
             // GitHub needs a moment before the run shows up in its list.
             try? await Task.sleep(for: .seconds(3))
         })

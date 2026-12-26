@@ -25,6 +25,18 @@ struct RepoList: View {
             .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(filterFocused.wrappedValue ? Theme.accent : Theme.border) }
             .padding(12)
 
+            let waiting = store.needed.count
+            RowButton(isSelected: store.overview == .needs) { store.showNeeds() } label: {
+                HStack(spacing: 10) {
+                    IconView(icon: .inbox).foregroundStyle(Theme.secondary)
+                    Text("Needs You").fontWeight(.semibold)
+                    Spacer()
+                    if waiting > 0 { Text("\(waiting)").font(.system(size: 11, weight: .semibold)).monospacedDigit().foregroundStyle(.white).padding(.horizontal, 6).frame(minWidth: 20, minHeight: 18).background(Theme.accentFill, in: Capsule()) }
+                }
+                .padding(.horizontal, 12).frame(height: 36)
+            }
+            .padding(.horizontal, 8)
+
             RowButton(isSelected: store.showsAllInsights) { store.showAllInsights() } label: {
                 HStack(spacing: 10) {
                     IconView(icon: .shield).foregroundStyle(Theme.secondary)
@@ -100,7 +112,7 @@ private struct RepoRow: View {
     var body: some View {
         let state = store.summary(repo)
         let isPinned = store.isPinned(repo.id), isOver = over || showsHover
-        RowButton(isSelected: store.selectedRepo == repo.id && !store.showsAllInsights) { store.select(repo: repo.id) } label: {
+        RowButton(isSelected: store.selectedRepo == repo.id && store.overview == nil) { store.select(repo: repo.id) } label: {
             HStack(spacing: 10) {
                 if let state { StateIcon(state: state) } else { IconView(icon: repo.isPrivate ? .lock : .repo).foregroundStyle(Theme.secondary) }
                 VStack(alignment: .leading, spacing: 1) {
@@ -157,7 +169,7 @@ struct PullColumn: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                if !store.showsAllInsights, store.section == .pulls, let repo = store.selectedRepo {
+                if store.overview == nil, store.section == .pulls, let repo = store.selectedRepo {
                     TabPicker(items: [(.open, "Open", store.openPulls[repo]?.count), (.past, "Past", store.pastPulls[repo].map(\.count))])
                     Button("New…") { store.compose = .pull }.buttonStyle(DeckButton()).help("New pull request")
                 } else { Text(title).font(.system(size: 14, weight: .semibold)).lineLimit(1).frame(height: 28) }
@@ -167,7 +179,7 @@ struct PullColumn: View {
 
             ScrollView {
                 LazyVStack(spacing: 0) {
-                    if store.showsAllInsights || store.section == .insights { InsightRows() } else { pulls }
+                    if store.overview == .needs { NeedRows() } else if store.showsAllInsights || store.section == .insights { InsightRows() } else { pulls }
                 }
             }
         }
@@ -178,8 +190,8 @@ struct PullColumn: View {
     }
 
     private var title: String {
-        guard store.showsAllInsights else { return "Insights" }
-        return "Insights, " + (store.scope.flatMap { id in store.accounts.first { $0.id == id }?.login } ?? "all accounts")
+        guard let page = store.overview else { return "Insights" }
+        return (page == .needs ? "Needs You, " : "Insights, ") + (store.scope.flatMap { id in store.accounts.first { $0.id == id }?.login } ?? "all accounts")
     }
 
     @ViewBuilder private var pulls: some View {

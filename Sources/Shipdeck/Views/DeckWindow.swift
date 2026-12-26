@@ -23,10 +23,10 @@ struct DeckWindow: View {
                             RepoList(filterFocused: $filterFocused).frame(width: repoWidth)
                             Splitter(width: $repoWidth, range: 210...380)
                             VStack(spacing: 0) {
-                                if let repo = store.currentRepo, !store.showsAllInsights { RepoTabs(repo: repo) }
+                                if let repo = store.currentRepo, store.overview == nil { RepoTabs(repo: repo) }
                                 HStack(spacing: 0) {
                                     Group {
-                                        if let repo = store.currentRepo, !store.showsAllInsights, store.section != .pulls, store.section != .insights { SectionList(repo: repo) } else { PullColumn() }
+                                        if let repo = store.currentRepo, store.overview == nil, store.section != .pulls, store.section != .insights { SectionList(repo: repo) } else { PullColumn() }
                                     }
                                     .frame(width: pullWidth)
                                     Splitter(width: $pullWidth, range: 280...460)
@@ -39,6 +39,7 @@ struct DeckWindow: View {
                     }
                 }
                 .overlay(alignment: .bottomTrailing) { FailureBanner() }
+                .overlay { if store.isSearching { QuickSearch().transition(.opacity) } }
             }
         }
         .frame(minWidth: 1040, minHeight: 640)
@@ -125,6 +126,7 @@ private struct DeckToolbar: ToolbarContent {
         ToolbarItem(placement: .navigation) { AccountMenu().environment(store) }
         ToolbarItem(placement: .principal) { HostedCapsule(store: store).frame(width: 440, height: 30) }
         ToolbarItem { SyncStatus().environment(store) }
+        ToolbarItem { IconButton(icon: .search, help: "Search everything (⌘K)") { Motion.run(Motion.quick) { store.isSearching.toggle() } } }
         ToolbarItem { ThemeButton() }
         ToolbarItem { InboxButton().environment(store) }
     }

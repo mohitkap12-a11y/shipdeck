@@ -9,7 +9,7 @@ struct RepoTabs: View {
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
         HStack(spacing: 2) {
-            ForEach(RepoSection.allCases) { s in UnderlineTab(title: s.title, icon: s.icon, count: count(s), isOn: store.section == s && !store.showsAllInsights) { store.go(s) } }
+            ForEach(RepoSection.allCases) { s in UnderlineTab(title: s.title, icon: s.icon, count: count(s), isOn: store.section == s && store.overview == nil) { store.go(s) } }
         }
         .padding(.horizontal, 10)
         }
