@@ -1,0 +1,20 @@
+# Makes every change Shipdeck can make, for real, in this throwaway repository.
+name: Play
+on: workflow_dispatch
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  actions: write
+jobs:
+  play:
+    runs-on: ubuntu-latest
+    container: swift:6.0
+    timeout-minutes: 25
+    env:
+      SHIPDECK_CORE_ONLY: "1"
+      SHIPDECK_LIVE_TOKEN: ${{ github.token }}
+      SHIPDECK_PLAYGROUND: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: swift test --filter testEveryChange

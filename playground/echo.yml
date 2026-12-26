@@ -1,0 +1,24 @@
+name: Echo
+on:
+  workflow_dispatch:
+    inputs:
+      word:
+        description: What to say
+        required: true
+      level:
+        type: choice
+        options: [low, high]
+        default: low
+      loud:
+        type: boolean
+        default: false
+permissions: {}
+jobs:
+  echo:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "$WORD $LEVEL $LOUD"
+        env:
+          WORD: ${{ inputs.word }}
+          LEVEL: ${{ inputs.level }}
+          LOUD: ${{ inputs.loud }}

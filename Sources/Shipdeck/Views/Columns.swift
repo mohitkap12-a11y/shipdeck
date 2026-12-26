@@ -181,6 +181,8 @@ struct PullColumn: View {
                 LazyVStack(spacing: 0) {
                     if store.overview == .needs { NeedRows() } else if store.showsAllInsights || store.section == .insights { InsightRows() } else { pulls }
                 }
+                // The same pull request can be in both lists. Without its own identity, a lazy list would keep showing the old row.
+                .id(store.overview == .needs ? "needs" : store.showsAllInsights || store.section == .insights ? "insights" : "pulls")
             }
         }
         .focusable().focusEffectDisabled()
