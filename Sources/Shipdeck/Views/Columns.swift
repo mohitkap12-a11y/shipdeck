@@ -25,6 +25,18 @@ struct RepoList: View {
             .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(filterFocused.wrappedValue ? Theme.accent : Theme.border) }
             .padding(12)
 
+            RowButton(isSelected: store.overview == .products) { store.showProducts() } label: {
+                HStack(spacing: 10) {
+                    IconView(icon: .package).foregroundStyle(Theme.secondary)
+                    Text("Products").fontWeight(.semibold)
+                    Spacer()
+                    let ready = store.readyCount
+                    if ready > 0 { Text("\(ready) ready").font(.system(size: 12)).foregroundStyle(Theme.green).monospacedDigit() }
+                }
+                .padding(.horizontal, 12).frame(height: 36)
+            }
+            .padding(.horizontal, 8)
+
             RowButton(isSelected: store.overview == .shipped) { store.showShipped() } label: {
                 HStack(spacing: 10) {
                     IconView(icon: .rocket).foregroundStyle(Theme.secondary)

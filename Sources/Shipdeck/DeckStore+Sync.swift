@@ -24,6 +24,7 @@ extension DeckStore {
         needFacts = saved.needFacts ?? [:]
         hiddenNeeds = saved.hiddenNeeds ?? []
         shipped = Saved.loadShipped()
+        dock.load()
         // Shipdeck can add a license itself now. Look at these repositories again.
         for (id, found) in insights where found.contains(where: { $0.rule == "license" && $0.fix == nil }) { checkedAt[id] = nil }
         events = saved.events
@@ -95,6 +96,8 @@ extension DeckStore {
             insights[id] = nil
             checkedAt[id] = nil
         }
+        dock.forget(gone)
+        if !isDemo { dock.save() }
         jobs = jobs.filter { key, _ in !gone.contains { key.hasPrefix($0 + "/runs/") } }
         pinned.removeAll { gone.contains($0) }
         events.removeAll { gone.contains($0.repoID) }
@@ -108,6 +111,8 @@ extension DeckStore {
         nextCheck.removeAll()
         nextNeeds.removeAll()
         nextShipped.removeAll()
+        dock.nextRound.removeAll()
+        dock.nextReading.removeAll()
         for account in accounts { connect(account) }
     }
 
@@ -115,6 +120,7 @@ extension DeckStore {
 
     private func loop(_ account: Account, _ client: GitHubClient) async {
         var nextList = Date.distantPast
+        resumeShips(account)
         while !Task.isCancelled {
             do {
                 if nextList <= Date() {
@@ -124,6 +130,7 @@ extension DeckStore {
                 try await refreshDue(account, client)
                 try await refreshNeeds(account, client)
                 refreshShipped(account, client)
+                refreshProducts(account, client)
                 await note(.ok(Date()), account, client)
                 try await checkStaleInsights(account)
                 try await Task.sleep(for: .seconds(1))

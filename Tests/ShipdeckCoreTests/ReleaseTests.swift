@@ -7,7 +7,7 @@ import XCTest
 final class ReleaseTests: XCTestCase {
     private func v(_ t: String) -> Version { Version(t)! }
     private func change(_ title: String, _ n: Int? = 1, author: String = "me") -> Change { Change(title: title, number: n, sha: "s\(n ?? 0)\(title.count)", author: author, date: t0) }
-    private func waiting(_ titles: [String]) -> Waiting { Waiting(since: "v1.2.0", head: "abc", changes: titles.enumerated().map { change($1, $0 + 1) }) }
+    private func waiting(_ titles: [String]) -> Unshipped { Unshipped(since: "v1.2.0", head: "abc", changes: titles.enumerated().map { change($1, $0 + 1) }) }
 
     // MARK: Versions
 
@@ -272,7 +272,7 @@ final class ReleaseTests: XCTestCase {
         web.on("GET", "/me/homebrew-tap/HEAD/Formula/kiln.rb", .init(body: "class Kiln < Formula\n  url \"https://github.com/me/kiln/archive/refs/tags/v0.9.2.tar.gz\"\nend"))
         got = await read(.homebrew, "me/tap/kiln")
         XCTAssertEqual(got, "0.9.2")
-        web.on("GET", "/@me/kiln/latest", .init(body: #"{"version":"1.3.0"}"#))
+        for path in ["/@me/kiln/latest", "/@me%2Fkiln/latest"] { web.on("GET", path, .init(body: #"{"version":"1.3.0"}"#)) }
         got = await read(.npm, "@me/kiln")
         XCTAssertEqual(got, "1.3.0")
         web.on("GET", "/v2/repositories/me/atlas/tags", .init(body: #"{"results":[{"name":"latest"},{"name":"v1.8.0"},{"name":"1.9.0-rc1"}]}"#))

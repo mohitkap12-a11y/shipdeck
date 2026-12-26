@@ -115,6 +115,7 @@ struct DeckCommands: Commands {
             Button("Past Pull Requests") { store.showsLive = false; store.show(.past) }
             ForEach(RepoSection.allCases.dropFirst().dropLast()) { s in Button(s.title) { store.go(s) } }
             Button("Back") { store.back() }.disabled(store.trail.isEmpty)
+            Button("Products") { store.showProducts() }.keyboardShortcut("p", modifiers: [.command, .shift])
             Button("Shipped") { store.showShipped() }.keyboardShortcut("s", modifiers: [.command, .shift])
             Button("Needs You") { store.showNeeds() }.keyboardShortcut("n", modifiers: [.command, .shift])
             Button("Insights") { store.showAllInsights() }.keyboardShortcut("i", modifiers: [.command, .shift])

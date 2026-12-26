@@ -111,7 +111,7 @@ struct QuickSearch: View {
         if let url = URL(string: text), url.scheme == "https", GitHubPlace(url, hosts: Set(store.accounts.map(\.host) + ["github.com"])) != nil {
             return [Hit(id: "link", icon: .external, title: "Open this link in Shipdeck", detail: url.path) { if !store.follow(url) { NSWorkspace.shared.open(url) } }]
         }
-        if text.isEmpty { return Array(places.prefix(4)) + store.visibleRepos.prefix(7).map(hit) }
+        if text.isEmpty { return Array(places.prefix(5)) + store.visibleRepos.prefix(7).map(hit) }
 
         var out: [Hit] = []
         func add(_ hit: Hit, _ more: String = "", bonus: Int = 0) {
@@ -143,6 +143,7 @@ struct QuickSearch: View {
 
     private var places: [Hit] {
         var out = [
+            Hit(id: "products", icon: .package, title: "Products", detail: "What is ready to ship") { store.showProducts() },
             Hit(id: "shipped", icon: .rocket, title: "Shipped", detail: "Your dashboard") { store.showShipped() },
             Hit(id: "needs", icon: .inbox, title: "Needs You", detail: "\(store.needed.count) waiting") { store.showNeeds() },
             Hit(id: "insights", icon: .shield, title: "Insights", detail: "Every repository") { store.showAllInsights() },

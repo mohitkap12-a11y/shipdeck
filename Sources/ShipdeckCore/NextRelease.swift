@@ -67,7 +67,7 @@ public struct Change: Codable, Hashable, Identifiable, Sendable {
     public init(title: String, number: Int? = nil, sha: String = "", author: String, branch: String = "", date: Date) { self.title = title; self.number = number; self.sha = sha; self.author = author; self.branch = branch; self.date = date }
 }
 
-public struct Waiting: Codable, Hashable, Sendable {
+public struct Unshipped: Codable, Hashable, Sendable {
     /// The tag it is counted from. nil before the first release.
     public var since: String?
     /// The commit that would be released.
@@ -132,7 +132,7 @@ public struct NextRelease: Hashable, Sendable {
     public var why: String
 
     /// `written` is what the change log already says about the version that is not out yet.
-    public static func make(last: Version?, waiting: Waiting, log: String?) -> NextRelease {
+    public static func make(last: Version?, waiting: Unshipped, log: String?) -> NextRelease {
         let made = waiting.changes.map { ($0, Note.make($0)) }, notes = made.compactMap(\.1), left = made.filter { $0.1 == nil }.map(\.0)
         let open = log.flatMap { Changelog.open(in: $0, after: last) }
         let bump: Version.Bump = notes.contains(where: \.breaks) ? .major : notes.contains { $0.kind == .new } ? .minor : .patch

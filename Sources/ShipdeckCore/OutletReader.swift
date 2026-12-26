@@ -103,7 +103,8 @@ public struct OutletReader: Sendable {
     }
 
     private func json(_ address: String, _ path: [String], _ note: String, _ now: Date) async throws -> OutletReading {
-        var value: Any? = try? JSONSerialization.jsonObject(with: Data(try await text(address).utf8))
+        let body = Data(try await text(address).utf8)
+        var value: Any? = try? JSONSerialization.jsonObject(with: body)
         for key in path { value = (value as? [String: Any])?[key] }
         guard let found = (value as? String).flatMap({ Version($0) }) else { throw Problem(words: "It names no version") }
         return OutletReading(version: found, note: note, checkedAt: now)
@@ -135,7 +136,8 @@ public struct OutletReader: Sendable {
     private func docker(_ address: String, _ now: Date) async throws -> OutletReading {
         struct Answer: Decodable { struct Tag: Decodable { var name: String }; var results: [Tag] }
         let name = address.contains("/") ? address : "library/\(address)"
-        guard let answer = try? JSONDecoder().decode(Answer.self, from: Data(try await text("https://hub.docker.com/v2/repositories/\(name)/tags?page_size=50&ordering=last_updated").utf8)) else { throw Problem(words: "It names no version") }
+        let body = Data(try await text("https://hub.docker.com/v2/repositories/\(name)/tags?page_size=50&ordering=last_updated").utf8)
+        guard let answer = try? JSONDecoder().decode(Answer.self, from: body) else { throw Problem(words: "It names no version") }
         guard let top = answer.results.compactMap({ Version($0.name) }).filter({ $0.extra == nil }).max() else { throw Problem(words: "No tag is a version") }
         return OutletReading(version: top, note: "The newest tag that is a version", checkedAt: now)
     }

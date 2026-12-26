@@ -357,13 +357,13 @@ extension GitHubClient {
     }
 
     /// Everything on the default branch that came after the tag.
-    public func waiting(_ repo: Repo, since tag: String?) async throws -> Waiting {
+    public func waiting(_ repo: Repo, since tag: String?) async throws -> Unshipped {
         struct Person: Decodable, Sendable { var login: String; var __typename: String? }
         struct Commit: Decodable, Sendable {
             struct Author: Decodable, Sendable { struct User: Decodable, Sendable { var login: String }; var name: String?; var user: User? }
             struct Parents: Decodable, Sendable { var totalCount: Int }
             struct Pulls: Decodable, Sendable { struct Pull: Decodable, Sendable { var number: Int; var title: String; var headRefName: String; var baseRefName: String; var mergedAt: Date?; var author: Person? }; var nodes: [Pull?]? }
-            var oid: String; var messageHeadline: String; var committedDate: Date; var author: Author?; var parents: Parents; var associatedPullRequests: Pulls?
+            var oid: String; var message: String; var committedDate: Date; var author: Author?; var parents: Parents; var associatedPullRequests: Pulls?
         }
         struct List: Decodable, Sendable { var totalCount: Int; var nodes: [Commit?]? }
         struct Answer: Decodable, Sendable {
@@ -374,7 +374,7 @@ extension GitHubClient {
             }
             var repository: Repository?
         }
-        let fields = "totalCount nodes { oid messageHeadline committedDate author { name user { login } } parents { totalCount } associatedPullRequests(first: 3) { nodes { number title headRefName baseRefName mergedAt author { login __typename } } } }"
+        let fields = "totalCount nodes { oid message committedDate author { name user { login } } parents { totalCount } associatedPullRequests(first: 3) { nodes { number title headRefName baseRefName mergedAt author { login __typename } } } }"
         let compare = "ref(qualifiedName: $tag) { compare(headRef: $head) { aheadBy commits(last: 100) { \(fields) } } }"
         var variables: [String: JSON] = ["o": .string(repo.owner), "n": .string(repo.name)]
         if let tag { variables["tag"] = .string("refs/tags/\(tag)"); variables["head"] = .string(repo.defaultBranch) }
@@ -385,15 +385,15 @@ extension GitHubClient {
         } }
         """, variables: variables)
         guard let r = answer.repository, let head = r.defaultBranchRef?.target else { throw GitHubError.notFound }
-        guard let list = tag == nil ? head.history : r.ref?.compare?.commits else { return Waiting(since: tag, head: head.oid, changes: []) }
+        guard let list = tag == nil ? head.history : r.ref?.compare?.commits else { return Unshipped(since: tag, head: head.oid, changes: []) }
 
         var seen = Set<Int>(), changes: [Change] = []
         for c in (list.nodes ?? []).compactMap({ $0 }) {
             if let pull = c.associatedPullRequests?.nodes?.compactMap({ $0 }).first(where: { $0.mergedAt != nil && $0.baseRefName == repo.defaultBranch }) {
                 guard seen.insert(pull.number).inserted else { continue }
                 changes.append(Change(title: pull.title, number: pull.number, sha: c.oid, author: (pull.author?.login ?? "ghost") + (pull.author?.__typename == "Bot" ? "[bot]" : ""), branch: pull.headRefName, date: pull.mergedAt ?? c.committedDate))
-            } else if c.parents.totalCount < 2 { changes.append(Change(title: c.messageHeadline, sha: c.oid, author: c.author?.user?.login ?? c.author?.name ?? "", date: c.committedDate)) }
+            } else if c.parents.totalCount < 2 { changes.append(Change(title: String(c.message.split(separator: "\n").first ?? ""), sha: c.oid, author: c.author?.user?.login ?? c.author?.name ?? "", date: c.committedDate)) }
         }
-        return Waiting(since: tag, head: head.oid, changes: changes.sorted { $0.date > $1.date }, isPartial: list.totalCount > (list.nodes?.count ?? 0))
+        return Unshipped(since: tag, head: head.oid, changes: changes.sorted { $0.date > $1.date }, isPartial: list.totalCount > (list.nodes?.count ?? 0))
     }
 }

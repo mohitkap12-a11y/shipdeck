@@ -27,6 +27,7 @@ extension DetailPane {
         case .file(let repo, let ref, let path): FilePage(repo: repo, ref: ref, path: path).id("\(ref)|\(path)")
         case .release(let repo, let id):
             if let release = store.shelf.releases["releases|\(repo)"]?.first(where: { $0.id == id }) { ReleasePage(release: release, repo: repo).id(id) } else { nothing }
+        case .next(let id): if let repo = store.repos[id] { NextPage(repo: repo).id("next \(id)") } else { nothing }
         case .conflicts(let id): if let pull = store.pull(id) { ConflictPage(pull: pull).id(id) } else { nothing }
         case nil: nothing
         }
@@ -59,6 +60,7 @@ private struct BackBar: View {
         case .run(let id): store.run(id)?.name ?? "Run"
         case .file(_, _, let path): String(path.split(separator: "/").last ?? "File")
         case .release: "Release"
+        case .next: "Next release"
         case .conflicts: "Conflicts"
         case nil: "Back"
         }

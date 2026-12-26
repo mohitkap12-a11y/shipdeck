@@ -126,6 +126,8 @@ extension DeckEvent.Kind {
         case .runPassed: (.passed, Theme.green)
         case .runFailed: (.failed, Theme.red)
         case .runCancelled: (.cancelled, Theme.secondary)
+        case .shipped: (.rocket, Theme.green)
+        case .shipStopped: (.failed, Theme.red)
         }
     }
 }

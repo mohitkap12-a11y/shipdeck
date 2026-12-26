@@ -17,7 +17,11 @@ extension DeckStore {
         case .code: return (pick ?? shelf.trees[treeKey(repo)]?.readme).map { .file(repo, ref: ref(repo), path: $0) }
         case .commits: return (pick ?? shelf.commits[commitsKey(repo)]?.first?.sha).map { .commit(repo, $0) }
         case .actions: return (pick ?? runList(repo).first?.id).map(Place.run)
-        case .releases: return (pick.flatMap(Int.init) ?? shelf.releases["releases|\(repo)"]?.first?.id).map { .release(repo, $0) }
+        case .releases:
+            // What comes next is on top, unless there is nothing to say about it.
+            let isBusy = plan(repo) != nil || !(dock.waiting[repo]?.changes.isEmpty ?? true)
+            if pick == "next" || (pick == nil && dock.latest[repo] != nil && isBusy) { return .next(repo) }
+            return (pick.flatMap(Int.init) ?? shelf.releases["releases|\(repo)"]?.first?.id).map { .release(repo, $0) }
         case .insights: return nil
         }
     }
@@ -219,7 +223,9 @@ extension DeckStore {
                     for page in 1...pages { all += try await client.runs(repo, workflow: workflow, page: page) }
                     return all
                 }
-            case .releases: load(\.releases, "releases|\(id)", repo) { try await $0.releases(repo) }
+            case .releases:
+                load(\.releases, "releases|\(id)", repo) { try await $0.releases(repo) }
+                refreshNext(repo)
             case .pulls, .insights: break
             }
         }
@@ -262,7 +268,7 @@ extension DeckStore {
             if let pull = pull(id), let repo = repos[pull.repoID], let client = clients[repo.accountID] {
                 Task { if let (fresh, detail) = try? await client.pull(repo, pull.number) { details[id] = detail; if fresh.headSHA != pull.headSHA, shelf.pulls[id] != nil { shelf.pulls[id] = fresh } } }
             }
-        case .release, nil: break
+        case .release, .next, nil: break
         }
     }
 

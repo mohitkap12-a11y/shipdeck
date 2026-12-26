@@ -22,7 +22,7 @@ struct DeckWindow: View {
                         HStack(spacing: 0) {
                             RepoList(filterFocused: $filterFocused).frame(width: repoWidth)
                             Splitter(width: $repoWidth, range: 210...380)
-                            if store.overview == .shipped { ShippedView() } else { VStack(spacing: 0) {
+                            if store.overview == .products { ProductsView() } else if store.overview == .shipped { ShippedView() } else { VStack(spacing: 0) {
                                 if let repo = store.currentRepo, store.overview == nil { RepoTabs(repo: repo) }
                                 HStack(spacing: 0) {
                                     Group {

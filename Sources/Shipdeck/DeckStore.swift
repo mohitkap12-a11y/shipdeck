@@ -87,8 +87,9 @@ final class DeckStore {
     /// Words to put into the comment box, such as a quote.
     var prefill: String?
     private(set) var shelf = Shelf()
+    private(set) var dock = Dock()
     /// A page about all repositories at once, in place of a single one.
-    enum Overview { case shipped, needs, insights }
+    enum Overview { case products, shipped, needs, insights }
     var overview: Overview?
     var showsAllInsights: Bool {
         get { overview == .insights }
@@ -191,6 +192,7 @@ final class DeckStore {
         heldOrder = nil
         banner = nil
         shelf = Shelf()
+        dock = Dock()
     }
 
     // MARK: Repositories
@@ -379,6 +381,7 @@ final class DeckStore {
     }
 
     func open(_ event: DeckEvent) {
+        if event.kind == .shipped || event.kind == .shipStopped, repos[event.repoID] != nil { return showNext(event.repoID) }
         if let n = event.pull, let hit = pull("\(event.repoID)#\(n)") { return open(hit) }
         guard repos[event.repoID] != nil else { return }
         if let run = event.runID, let hit = runs[event.repoID]?.first(where: { $0.id == run }) { return open(hit) }
@@ -434,7 +437,7 @@ final class DeckStore {
             case .issues: (issueList(repo) ?? []).map { String($0.number) }
             case .commits: (shelf.commits[commitsKey(repo)] ?? []).map(\.sha)
             case .actions: runList(repo).map(\.id)
-            case .releases: (shelf.releases["releases|\(repo)"] ?? []).map { String($0.id) }
+            case .releases: (dock.latest[repo] == nil ? [] : ["next"]) + (shelf.releases["releases|\(repo)"] ?? []).map { String($0.id) }
             default: []
             }
             if let next = neighbour(of: picked["\(repo)|\(section.rawValue)"] ?? ids.first, in: ids, by) { pick(next) }

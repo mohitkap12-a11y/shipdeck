@@ -33,6 +33,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         case .runPassed: return d.object(forKey: "notifyPassed") as? Bool ?? false
         case .pullOpened: return d.object(forKey: "notifyOpened") as? Bool ?? true
         case .pullMerged, .pullClosed: return d.object(forKey: "notifyMerged") as? Bool ?? false
+        case .shipped, .shipStopped: return true
         case .runStarted, .runCancelled: return false
         }
     }

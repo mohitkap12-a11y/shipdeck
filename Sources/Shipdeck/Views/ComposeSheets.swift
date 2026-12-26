@@ -14,6 +14,10 @@ struct ComposeSheet: View {
             case .workflow: StartWorkflow()
             case .license(let repo): LicenseSheet(repo: repo)
             case .policy(let repo): PolicySheet(repo: repo)
+            case .setup(let repo): SetupSheet(repo: repo)
+            case .ship(let repo): ShipSheet(repo: repo)
+            case .version(let repo): VersionSheet(repo: repo)
+            case .secret(let repo, let name): SecretSheet(repo: repo, name: name)
             case .recap(let period): RecapSheet(period: period)
             case .review(let pull): ReviewSheet(pull: pull)
             case .text(let title, let text, let button, let save): TextSheet(title: title, text: text, button: button, save: save)
@@ -23,7 +27,7 @@ struct ComposeSheet: View {
     }
 }
 
-private struct Frame<Content: View, Extra: View>: View {
+struct SheetFrame<Content: View, Extra: View>: View {
     @Environment(\.dismiss) private var dismiss
     let title: String
     let button: String
@@ -48,7 +52,7 @@ private struct Frame<Content: View, Extra: View>: View {
 }
 
 /// A one-line field in the app's look.
-private struct Line: View {
+struct SheetLine: View {
     let prompt: String
     @Binding var text: String
 
@@ -87,7 +91,7 @@ private struct TextSheet: View {
     let button: String
     let save: (String) -> Void
 
-    var body: some View { Frame(title: title, button: button, isReady: true, send: { save(text) }) { Words(text: $text, height: 340) } extra: { EmptyView() } }
+    var body: some View { SheetFrame(title: title, button: button, isReady: true, send: { save(text) }) { Words(text: $text, height: 340) } extra: { EmptyView() } }
 }
 
 private struct NewPull: View {
@@ -100,7 +104,7 @@ private struct NewPull: View {
 
     var body: some View {
         if let repo = store.currentRepo {
-            Frame(title: "New pull request in \(repo.name)", button: isDraft ? "Create Draft" : "Create Pull Request", isReady: !title.isEmpty && !head.isEmpty && head != base, send: {
+            SheetFrame(title: "New pull request in \(repo.name)", button: isDraft ? "Create Draft" : "Create Pull Request", isReady: !title.isEmpty && !head.isEmpty && head != base, send: {
                 store.createPull(title: title, text: text, from: head, into: base, draft: isDraft)
             }) {
                 HStack(spacing: 10) {
@@ -111,7 +115,7 @@ private struct NewPull: View {
                     Text("into").foregroundStyle(Theme.secondary)
                     BranchPicker(repo: repo.id, current: base) { base = $0 }
                 }
-                Line(prompt: "Title", text: $title)
+                SheetLine(prompt: "Title", text: $title)
                 Words(text: $text)
             } extra: { Toggle("Draft", isOn: $isDraft) }
             .onAppear { base = repo.defaultBranch; store.load(\.branches, "branches|\(repo.id)", repo) { try await $0.branches(repo) } }
@@ -130,8 +134,8 @@ private struct NewIssue: View {
     var body: some View {
         if let repo = store.currentRepo {
             let all = store.shelf.labels["labels|\(repo.id)"] ?? []
-            Frame(title: "New issue in \(repo.name)", button: "Create Issue", isReady: !title.trimmingCharacters(in: .whitespaces).isEmpty, send: { store.createIssue(title: title, text: text, labels: labels) }) {
-                Line(prompt: "Title", text: $title)
+            SheetFrame(title: "New issue in \(repo.name)", button: "Create Issue", isReady: !title.trimmingCharacters(in: .whitespaces).isEmpty, send: { store.createIssue(title: title, text: text, labels: labels) }) {
+                SheetLine(prompt: "Title", text: $title)
                 Words(text: $text)
                 if !labels.isEmpty { FlowRow { ForEach(all.filter { labels.contains($0.name) }) { LabelChip(label: $0) } } }
             } extra: {
@@ -155,11 +159,11 @@ private struct NewRelease: View {
 
     var body: some View {
         if let repo = store.currentRepo {
-            Frame(title: "New release in \(repo.name)", button: isDraft ? "Save Draft" : "Publish Release", isReady: !tag.trimmingCharacters(in: .whitespaces).isEmpty, send: {
+            SheetFrame(title: "New release in \(repo.name)", button: isDraft ? "Save Draft" : "Publish Release", isReady: !tag.trimmingCharacters(in: .whitespaces).isEmpty, send: {
                 store.createRelease(tag: tag, target: target, name: name.isEmpty ? tag : name, text: text, writesNotes: writesNotes, draft: isDraft, prerelease: isPrerelease)
             }) {
-                HStack(spacing: 10) { Line(prompt: "Tag, such as v1.2.0", text: $tag); Text("on").foregroundStyle(Theme.secondary); BranchPicker(repo: repo.id, current: target) { target = $0 } }
-                Line(prompt: "Title", text: $name)
+                HStack(spacing: 10) { SheetLine(prompt: "Tag, such as v1.2.0", text: $tag); Text("on").foregroundStyle(Theme.secondary); BranchPicker(repo: repo.id, current: target) { target = $0 } }
+                SheetLine(prompt: "Title", text: $name)
                 Words(text: $text)
                 Toggle("Add GitHub’s list of what changed since the last release", isOn: $writesNotes)
                 if !isDraft { Text("Publishing makes the release and its tag visible to everyone who can see the repository.").foregroundStyle(Theme.secondary) }
@@ -181,7 +185,7 @@ private struct StartWorkflow: View {
             let key = "forms|\(repo.id)|\(ref)", forms = store.shelf.forms[key]
             let form = forms.flatMap { all in all.first { $0.id == picked } ?? all.first { $0.id == store.runsWorkflow } ?? all.first }
             let isReady = form.map { f in f.inputs.allSatisfy { $0.problem(value(f, $0)) == nil } } ?? false
-            Frame(title: "Run a workflow", button: "Run Workflow", isReady: isReady, send: {
+            SheetFrame(title: "Run a workflow", button: "Run Workflow", isReady: isReady, send: {
                 guard let form else { return }
                 store.start(form.workflow, on: ref, inputs: Dictionary(form.inputs.map { ($0.name, value(form, $0)) }.filter { !$0.1.isEmpty }, uniquingKeysWith: { a, _ in a }))
             }) {
@@ -231,8 +235,8 @@ private struct StartWorkflow: View {
                 case .choice(let all): Picker(input.name, selection: text) { ForEach(all, id: \.self) { Text($0).tag($0) } }.labelsHidden().fixedSize()
                 case .environment:
                     let all = store.shelf.environments["environments|\(repo.id)"] ?? []
-                    if all.isEmpty { Line(prompt: "Environment", text: text) } else { Picker(input.name, selection: text) { Text("None").tag(""); ForEach(all, id: \.self) { Text($0).tag($0) } }.labelsHidden().fixedSize() }
-                default: Line(prompt: input.name, text: text)
+                    if all.isEmpty { SheetLine(prompt: "Environment", text: text) } else { Picker(input.name, selection: text) { Text("None").tag(""); ForEach(all, id: \.self) { Text($0).tag($0) } }.labelsHidden().fixedSize() }
+                default: SheetLine(prompt: input.name, text: text)
                 }
             }
         }
@@ -249,7 +253,7 @@ private struct ReviewSheet: View {
         let drafts = store.shelf.drafts[pull.id] ?? []
         // GitHub does not let people judge their own pull request.
         let mine = store.isMe(pull.authorLogin, in: pull.repoID)
-        Frame(title: "Review #\(pull.number)", button: "Submit Review", isReady: verdict == .approve || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (!drafts.isEmpty && verdict == .comment), send: { store.submitReview(verdict, text: text, pull) }) {
+        SheetFrame(title: "Review #\(pull.number)", button: "Submit Review", isReady: verdict == .approve || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (!drafts.isEmpty && verdict == .comment), send: { store.submitReview(verdict, text: text, pull) }) {
             Words(text: $text, height: 160)
             Picker("Verdict", selection: $verdict) {
                 Text("Comment").tag(Verdict.comment)
@@ -281,7 +285,7 @@ private struct LicenseSheet: View {
     var body: some View {
         let license = picked.flatMap { store.shelf.license[key($0)] }
         let named = license?.namesHolder == true
-        Frame(title: "Add a license to \(repo.name)", button: "Open Pull Request", isReady: license?.body != nil && (!named || !holder.trimmingCharacters(in: .whitespaces).isEmpty)) {
+        SheetFrame(title: "Add a license to \(repo.name)", button: "Open Pull Request", isReady: license?.body != nil && (!named || !holder.trimmingCharacters(in: .whitespaces).isEmpty)) {
             if let license { store.addLicense(license, to: repo, year: year, holder: holder.trimmingCharacters(in: .whitespaces)) }
         } content: {
             HStack(spacing: 0) {
@@ -334,8 +338,8 @@ private struct LicenseSheet: View {
                 if license.namesHolder {
                     HStack(spacing: 8) {
                         Text("Copyright").foregroundStyle(Theme.secondary)
-                        Line(prompt: "Year", text: $year).frame(width: 64)
-                        Line(prompt: "Your name or company", text: $holder)
+                        SheetLine(prompt: "Year", text: $year).frame(width: 64)
+                        SheetLine(prompt: "Your name or company", text: $holder)
                     }
                 }
                 Text(license.text(year: year, holder: holder) ?? "").font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.secondary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
@@ -361,7 +365,7 @@ private struct PolicySheet: View {
     @State private var turnsOn = true
 
     var body: some View {
-        Frame(title: "Add a security policy to \(repo.name)", button: "Open Pull Request", isReady: !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
+        SheetFrame(title: "Add a security policy to \(repo.name)", button: "Open Pull Request", isReady: !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
             store.addPolicy(text.hasSuffix("\n") ? text : text + "\n", to: repo, turnOnReports: turnsOn)
         } content: {
             TextEditor(text: $text).font(.system(size: 12, design: .monospaced)).scrollContentBackground(.hidden).padding(8).frame(height: 240)

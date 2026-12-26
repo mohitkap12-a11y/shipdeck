@@ -396,7 +396,7 @@ public struct TimelineItem: Codable, Hashable, Identifiable, Sendable {
 /// Something that changed between two syncs, shown in the live feed and as notifications.
 public struct DeckEvent: Codable, Hashable, Identifiable, Sendable {
     public enum Kind: String, Codable, Sendable {
-        case pullOpened, pullMerged, pullClosed, runStarted, runPassed, runFailed, runCancelled
+        case pullOpened, pullMerged, pullClosed, runStarted, runPassed, runFailed, runCancelled, shipped, shipStopped
     }
 
     public var kind: Kind

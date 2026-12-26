@@ -50,6 +50,8 @@ enum Place: Hashable {
     case run(WorkflowRun.ID)
     case file(Repo.ID, ref: String, path: String)
     case release(Repo.ID, Int)
+    /// The version that is not out yet, or on its way.
+    case next(Repo.ID)
     case conflicts(PullRequest.ID)
 }
 
@@ -87,7 +89,7 @@ enum PullTab: String, CaseIterable, Identifiable {
 
 /// What a sheet is writing.
 enum Compose: Identifiable {
-    case pull, issue, release, workflow, review(PullRequest), license(Repo), policy(Repo), recap(Period)
+    case pull, issue, release, workflow, review(PullRequest), license(Repo), policy(Repo), recap(Period), setup(Repo), ship(Repo), version(Repo), secret(Repo, String)
     case text(title: String, text: String, button: String, save: (String) -> Void)
     var id: String {
         switch self {
@@ -98,6 +100,10 @@ enum Compose: Identifiable {
         case .license(let repo): "license \(repo.id)"
         case .policy(let repo): "policy \(repo.id)"
         case .recap: "recap"
+        case .setup(let repo): "setup \(repo.id)"
+        case .ship(let repo): "ship \(repo.id)"
+        case .version(let repo): "version \(repo.id)"
+        case .secret(let repo, let name): "secret \(repo.id) \(name)"
         case .review(let p): "review \(p.id)"
         case .text(let title, _, _, _): "text \(title)"
         }

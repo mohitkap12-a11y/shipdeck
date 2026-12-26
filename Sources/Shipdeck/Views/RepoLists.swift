@@ -54,6 +54,7 @@ struct SectionList: View {
                         if runs.isEmpty { if shelf.runs[key] == nil && !store.isDemo { Waiting(key: key) { store.refresh() } } else { nothing("No workflow has run yet.") } }
                         more(key, shelf.runs[key]?.count ?? 0)
                     case .releases:
+                        if store.dock.latest[repo.id] != nil { NextRow(repo: repo, isSelected: store.place == .next(repo.id)) { store.pick("next") } }
                         list(shelf.releases["releases|\(repo.id)"], "releases|\(repo.id)", "No releases yet.") { r in ReleaseRow(release: r, isSelected: store.place == .release(repo.id, r.id)) { store.pick(String(r.id)) } }
                     case .pulls, .insights: EmptyView()
                     }
