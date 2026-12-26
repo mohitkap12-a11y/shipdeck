@@ -152,7 +152,7 @@ public struct ShippedReport: Equatable, Sendable {
     public var headline: String {
         if pulls.isEmpty, releases.isEmpty { return period == .today ? "Nothing merged yet today" : "Nothing merged \(period.words)" }
         if pulls.isEmpty { return "You shipped \(Self.count(releases.count, "release", "releases")) \(period.words)" }
-        return "You shipped \(Self.count(pulls.count, "pull request", "pull requests")) in \(Self.count(repoCount, "repository", "repositories")) \(period.words)"
+        return "You shipped \(Self.count(pulls.count, "pull request", "pull requests")) in \(Self.count(Set(pulls.map(\.repo)).count, "repository", "repositories")) \(period.words)"
     }
 
     public var comparison: String {
