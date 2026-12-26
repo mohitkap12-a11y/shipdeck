@@ -100,7 +100,7 @@ extension SampleData {
         shelf.bodies["file|\(tide.id)|main|Sources/Link/Link.swift"] = FileBody(path: "Sources/Link/Link.swift", sha: "2", data: Data(patch.components(separatedBy: "\n").dropFirst().filter { !$0.hasPrefix("-") }.map { String($0.dropFirst()) }.joined(separator: "\n").utf8))
         shelf.workflows["workflows|\(tide.id)"] = [Workflow(id: 1, name: "Build and test", path: ".github/workflows/ci.yml"), Workflow(id: 2, name: "Release", path: ".github/workflows/release.yml")]
         shelf.releases["releases|\(tide.id)"] = [
-            PublishedRelease(id: 2, tag: "v1.3.0", name: "1.3: Pairing by QR code", text: "x", html: "<h3>New</h3><ul><li>Pair a device by scanning a code</li></ul><h3>Fixed</h3><ul><li>No more crash on machines without a GPU</li></ul>", author: "avery-lane", date: ago(60_000), assets: [.init(id: 1, name: "tidewater-1.3.0.dmg", size: 18_400_000, downloads: 212), .init(id: 2, name: "SHA256SUMS", size: 98, downloads: 31)]),
+            PublishedRelease(id: 2, tag: "v1.3.0", name: "1.3: Pairing by QR code", text: "x", html: "<h3>New</h3><ul><li>Pair a device by scanning a code</li></ul><h3>Fixed</h3><ul><li>No more crash on machines without a GPU</li></ul>", author: "avery-lane", date: ago(98 * 3600), assets: [.init(id: 1, name: "tidewater-1.3.0.dmg", size: 18_400_000, downloads: 212), .init(id: 2, name: "SHA256SUMS", size: 98, downloads: 31)]),
             PublishedRelease(id: 1, tag: "v1.2.0", name: "1.2: Linux", text: "x", html: "<p>The agent now runs on Linux.</p>", author: "avery-lane", date: ago(40 * 86_400)),
         ]
 

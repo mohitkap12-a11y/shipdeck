@@ -243,6 +243,7 @@ struct FlowRow: Layout {
 enum Parsed {
     private static var blocks: [String: [MarkdownBlock]] = [:]
     private static var lines: [Rich: AttributedString] = [:]
+    private static var painted = ""
 
     static func markdown(_ source: String) -> [MarkdownBlock] { keep("m" + source) { Markdown.parse(source) } }
     static func html(_ source: String) -> [MarkdownBlock] { keep("h" + source) { HTMLReader.parse(source) } }
@@ -256,6 +257,9 @@ enum Parsed {
     }
 
     static func line(_ text: Rich) -> AttributedString {
+        // The colors are part of what is kept.
+        let paint = Paint.shared.coat.id
+        if paint != painted { lines = [:]; painted = paint }
         if let hit = lines[text] { return hit }
         if lines.count > 6000 { lines = [:] }
         let made: AttributedString

@@ -28,7 +28,7 @@ extension SampleData {
             }
         }
         func release(_ i: Int, _ tag: String, _ name: String, _ hours: Double) -> ShippedRelease { ShippedRelease(repo: names[i].repo.fullName, releaseID: i, name: name, tag: tag, date: now.addingTimeInterval(-hours * 3600)) }
-        let releases = [release(5, "v1.4", "Lamplight 1.4", 0.4), release(1, "v0.9.2", "kiln 0.9.2", 50), release(0, "v2.4", "Tidewater 2.4", 98), release(1, "v0.9.1", "kiln 0.9.1", 330), release(4, "v3.0", "Press Kit 3", 500), release(5, "v1.3", "Lamplight 1.3", 560)]
+        let releases = [release(5, "v1.4", "Lamplight 1.4", 0.4), release(1, "v0.9.2", "kiln 0.9.2", 50), release(0, "v1.3.0", "Tidewater 1.3", 98), release(1, "v0.9.1", "kiln 0.9.1", 330), release(4, "v3.0", "Press Kit 3", 500), release(5, "v1.3", "Lamplight 1.3", 560)]
         var commits: [String: [Int]] = [:]
         for (i, item) in names.enumerated() {
             commits[item.repo.fullName] = Period.allCases.map { p in pulls.filter { $0.repo == item.repo.fullName && $0.mergedAt >= p.start(now, calendar) }.count * 3 + i }

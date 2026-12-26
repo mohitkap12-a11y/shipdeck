@@ -108,6 +108,7 @@ enum SampleData {
             body: "MIT License\n\nCopyright (c) [year] [fullname]\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software…\n"
         )
         store.shipped = [me.id: shipped([(tide, 1.5), (kiln, 0.95), (field, 0.6), (atlas, 0.5), (press, 0.4), (lamp, 0.35)], now: now), studio.id: ShippedData(readAt: now)]
+        fillProducts(store, now: now, tide: tide, kiln: kiln, field: field, press: press, lamp: lamp, atlas: atlas)
         store.selectedRepo = tide.id
         store.selectedPull = wake.id
     }

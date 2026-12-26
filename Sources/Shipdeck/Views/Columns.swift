@@ -55,7 +55,7 @@ struct RepoList: View {
                     IconView(icon: .inbox).foregroundStyle(Theme.secondary)
                     Text("Needs You").fontWeight(.semibold)
                     Spacer()
-                    if waiting > 0 { Text("\(waiting)").font(.system(size: 11, weight: .semibold)).monospacedDigit().foregroundStyle(.white).padding(.horizontal, 6).frame(minWidth: 20, minHeight: 18).background(Theme.accentFill, in: Capsule()) }
+                    if waiting > 0 { Text("\(waiting)").font(.system(size: 11, weight: .semibold)).monospacedDigit().foregroundStyle(Theme.onAccent).padding(.horizontal, 6).frame(minWidth: 20, minHeight: 18).background(Theme.accentFill, in: Capsule()) }
                 }
                 .padding(.horizontal, 12).frame(height: 36)
             }

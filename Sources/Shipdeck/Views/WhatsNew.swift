@@ -54,7 +54,7 @@ struct ReleaseSheet: View {
             .padding(.horizontal, 24).padding(.vertical, 16)
         }
         .frame(width: 540)
-        .background(Theme.muted).foregroundStyle(Theme.text).font(.system(size: 13))
+        .background(Theme.solidMuted).foregroundStyle(Theme.text).font(.system(size: 13))
         .onExitCommand { dismiss() }
         .onAppear { if Motion.isReduced || Spinner.isStill { isIn = true } else { withAnimation(Motion.enter.delay(0.12)) { isIn = true } } }
     }

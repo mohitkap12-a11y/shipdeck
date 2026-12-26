@@ -23,7 +23,7 @@ struct ComposeSheet: View {
             case .text(let title, let text, let button, let save): TextSheet(title: title, text: text, button: button, save: save)
             }
         }
-        .background(Theme.muted).foregroundStyle(Theme.text).font(.system(size: 13))
+        .background(Theme.solidMuted).foregroundStyle(Theme.text).font(.system(size: 13)).tint(Theme.accent)
     }
 }
 
@@ -32,6 +32,7 @@ struct SheetFrame<Content: View, Extra: View>: View {
     let title: String
     let button: String
     let isReady: Bool
+    var width: CGFloat = 640
     let send: () -> Void
     @ViewBuilder let content: Content
     @ViewBuilder let extra: Extra
@@ -47,7 +48,7 @@ struct SheetFrame<Content: View, Extra: View>: View {
                 Button(button) { dismiss(); send() }.buttonStyle(DeckButton(kind: .go)).disabled(!isReady).keyboardShortcut(.return, modifiers: .command)
             }
         }
-        .padding(24).frame(width: 640)
+        .padding(24).frame(width: width)
     }
 }
 

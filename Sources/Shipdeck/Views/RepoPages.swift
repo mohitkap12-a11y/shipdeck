@@ -167,6 +167,7 @@ struct ReleasePage: View {
                     Button("Delete…") { store.askDelete(release, in: repo) }.buttonStyle(DeckButton()).disabled(busy)
                 }
                 Rectangle().fill(Theme.hairline).frame(height: 1)
+                if let product = store.repos[repo], release.tag == store.dock.latest[repo]?.tag, store.dock.products[repo] != nil { OutTable(repo: product).padding(.bottom, 8) }
                 if release.text.isEmpty { Text("No release notes.").foregroundStyle(Theme.secondary) } else { MarkdownView(release.text, html: release.html) }
                 if !release.assets.isEmpty {
                     Text("Files").font(.system(size: 15, weight: .semibold)).padding(.top, 8)

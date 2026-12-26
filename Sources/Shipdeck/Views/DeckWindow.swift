@@ -13,7 +13,7 @@ struct DeckWindow: View {
         @Bindable var updates = store.updates
         Group {
             if store.accounts.isEmpty {
-                Welcome()
+                Welcome().background(Theme.canvas)
             } else {
                 VStack(spacing: 0) {
                     if store.showsLive {
@@ -43,9 +43,10 @@ struct DeckWindow: View {
             }
         }
         .frame(minWidth: 1040, minHeight: 640)
-        .background(Theme.canvas)
+        .background { WindowGround() }
         .foregroundStyle(Theme.text)
         .font(.system(size: 13))
+        .tint(Theme.accent)
         .toolbar {
             if !store.accounts.isEmpty { DeckToolbar(store: store) }
             if updates.ready != nil || updates.found != nil { ToolbarItem(placement: .primaryAction) { UpdateButton().environment(store) } }
@@ -206,23 +207,33 @@ private struct ActivityCapsule: View {
     }
 }
 
-/// One click for light or dark. A right-click goes back to what the Mac uses.
+/// One click for light or dark. A right-click offers the themes.
 private struct ThemeButton: View {
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.openSettings) private var openSettings
     @AppStorage("appearance") private var appearance = "system"
+    @AppStorage("settingsTab") private var settingsTab = "general"
 
     var body: some View {
-        let dark = scheme == .dark
-        IconButton(icon: dark ? .sun : .moon, help: "Switch to the \(dark ? "light" : "dark") theme (⇧⌘D). Right-click to match your Mac.") { AppInfo.setAppearance(dark ? "light" : "dark") }
-            .contextMenu {
-                Picker("Theme", selection: Binding { appearance } set: { AppInfo.setAppearance($0) }) {
-                    Text("Match System").tag("system")
-                    Text("Light").tag("light")
-                    Text("Dark").tag("dark")
-                }
-                .pickerStyle(.inline).labelsHidden()
+        let dark = scheme == .dark, theme = Paint.shared.coat.theme
+        IconButton(icon: dark ? .sun : .moon, help: theme.isDarkOnly ? "\(theme.title) is always dark. Click to choose another theme." : "Switch to \(dark ? "light" : "dark") (⇧⌘D). Right-click for more themes.") {
+            if theme.isDarkOnly { showThemes() } else { AppInfo.setAppearance(dark ? "light" : "dark") }
+        }
+        .contextMenu {
+            Picker("Theme", selection: Binding { theme } set: { Paint.shared.set($0) }) { ForEach(ColorTheme.allCases) { Text($0.title).tag($0) } }.pickerStyle(.inline)
+            Divider()
+            Picker("Mode", selection: Binding { appearance } set: { AppInfo.setAppearance($0) }) {
+                Text("Match System").tag("system")
+                Text("Light").tag("light")
+                Text("Dark").tag("dark")
             }
+            .pickerStyle(.inline).labelsHidden().disabled(theme.isDarkOnly)
+            Divider()
+            Button("Accent and Transparency…") { showThemes() }
+        }
     }
+
+    private func showThemes() { settingsTab = "appearance"; openSettings() }
 }
 
 private struct SyncStatus: View {
@@ -378,7 +389,7 @@ private struct InboxButton: View {
         IconButton(icon: .bell, help: store.unread == 0 ? "Notifications" : "Notifications, \(store.unread) new") { isOpen.toggle() }
             .overlay(alignment: .topTrailing) {
                 if store.unread > 0 {
-                    Text(store.unread > 99 ? "99+" : "\(store.unread)").font(.system(size: 9.5, weight: .semibold)).monospacedDigit().foregroundStyle(.white)
+                    Text(store.unread > 99 ? "99+" : "\(store.unread)").font(.system(size: 9.5, weight: .semibold)).monospacedDigit().foregroundStyle(Theme.onAccent)
                         .padding(.horizontal, 4).frame(minWidth: 15, minHeight: 15).background(Theme.accentFill, in: Capsule())
                         .offset(x: 3, y: -1).allowsHitTesting(false).transition(.scale.combined(with: .opacity))
                 }
@@ -449,7 +460,7 @@ private struct FailureBanner: View {
                 IconButton(icon: .close, help: "Dismiss") { Motion.run(Motion.enter) { store.banner = nil } }.padding(-6)
             }
             .padding(14).frame(width: 384)
-            .background(Theme.muted, in: RoundedRectangle(cornerRadius: 12))
+            .background(Theme.solidMuted, in: RoundedRectangle(cornerRadius: 12))
             .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.border) }
             .shadow(color: .black.opacity(0.3), radius: 24, y: 12)
             .padding(16).padding(.bottom, store.showsLive ? 0 : isLiveOpen ? 196 : 36)

@@ -54,9 +54,9 @@ struct QuickSearch: View {
                     }
                 }
                 HStack(spacing: 14) { Text("↑↓ to move"); Text("↩ to open"); Text("esc to close"); Spacer(); Text("Paste a GitHub link to open it here") }
-                    .font(.system(size: 11)).foregroundStyle(Theme.secondary).padding(.horizontal, 16).frame(height: 30).background(Theme.muted).hairline(.top)
+                    .font(.system(size: 11)).foregroundStyle(Theme.secondary).padding(.horizontal, 16).frame(height: 30).background(Theme.solidMuted).hairline(.top)
             }
-            .frame(width: 640).background(Theme.canvas).clipShape(RoundedRectangle(cornerRadius: 12)).overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.border) }
+            .frame(width: 640).background(Theme.solidCanvas).clipShape(RoundedRectangle(cornerRadius: 12)).overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.border) }
             .shadow(color: .black.opacity(0.35), radius: 32, y: 16).padding(.top, 72)
         }
         .onChange(of: words) { at = 0 }
@@ -165,9 +165,10 @@ struct QuickSearch: View {
             out.append(Hit(id: "all", icon: .people, title: "Show All Accounts", detail: "⌘1") { store.switchScope(to: nil) })
             for a in store.accounts { out.append(Hit(id: "account|\(a.id)", icon: .person, title: "Switch to \(a.login)", detail: a.host) { store.switchScope(to: a.id) }) }
         }
-        let dark = AppInfo.isDark
+        let dark = AppInfo.isDark, theme = Paint.shared.coat.theme
+        if !theme.isDarkOnly { out.append(Hit(id: "mode", icon: dark ? .sun : .moon, title: "Switch to \(dark ? "Light" : "Dark")", detail: "⇧⌘D") { AppInfo.setAppearance(dark ? "light" : "dark") }) }
+        for t in ColorTheme.allCases where t != theme { out.append(Hit(id: "theme|\(t.id)", icon: t.isDarkOnly ? .moon : .sun, title: "Theme: \(t.title)", detail: t.caption) { Paint.shared.set(t) }) }
         return out + [
-            Hit(id: "theme", icon: dark ? .sun : .moon, title: "Switch to \(dark ? "Light" : "Dark") Theme", detail: "⇧⌘D") { AppInfo.setAppearance(dark ? "light" : "dark") },
             Hit(id: "sync", icon: .sync, title: "Sync Now", detail: "⌘R") { store.syncNow() },
             Hit(id: "add", icon: .plus, title: "Add Account…", detail: "⌘N") { store.isAddingAccount = true },
             Hit(id: "settings", icon: .gear, title: "Settings…", detail: "⌘,") { openSettings() },

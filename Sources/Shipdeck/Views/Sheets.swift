@@ -34,7 +34,7 @@ struct ConfirmSheet: View {
         }
         .onExitCommand { dismiss() }
         .padding(24).frame(width: 440)
-        .background(Theme.muted).foregroundStyle(Theme.text).font(.system(size: 13))
+        .background(Theme.solidMuted).foregroundStyle(Theme.text).font(.system(size: 13)).tint(Theme.accent)
     }
 }
 
@@ -62,7 +62,7 @@ struct AddAccountSheet: View {
             if way == .code { codeWay } else { tokenWay }
         }
         .padding(24).frame(width: 480)
-        .background(Theme.muted).foregroundStyle(Theme.text).font(.system(size: 13))
+        .background(Theme.solidMuted).foregroundStyle(Theme.text).font(.system(size: 13)).tint(Theme.accent)
         .onExitCommand { dismiss() }
         .onAppear { if let again = store.signingIn, again.host != "github.com" { way = .token; host = again.host } }
         .onDisappear { store.signingIn = nil }

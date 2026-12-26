@@ -2,56 +2,142 @@ import AppKit
 import ShipdeckCore
 import SwiftUI
 
-/// Colors from GitHub's Primer system. Each one has a light and a dark value and follows the system.
+/// The colors of the app. They come from the theme someone chose, have a light and a dark value, and follow the system.
+/// Every view that uses one is drawn again when the theme changes, and keeps what was typed into it.
 enum Theme {
-    static let canvas = color(0xFFFFFF, 0x0D1117)
-    static let muted = color(0xF6F8FA, 0x151B23)
-    static let control = color(0xF6F8FA, 0x212830)
-    static let text = color(0x1F2328, 0xF0F6FC)
-    static let secondary = color(0x59636E, 0x9198A1)
-    static let border = color(0xD1D9E0, 0x3D444D)
-    static let hairline = color(0xE2E7EC, 0x2A313A)
-    static let selection = color(0x818B98, 0x656C76, alpha: (0.20, 0.26))
-    static let hover = color(0x818B98, 0x656C76, alpha: (0.10, 0.14))
-    static let accent = color(0x0969DA, 0x4493F8)
-    static let accentFill = color(0x0969DA, 0x1F6FEB)
+    private static var now: Paint.Coat { Paint.shared.coat }
 
-    static let green = color(0x1A7F37, 0x3FB950)
+    static var canvas: Color { now.canvas }
+    static var muted: Color { now.muted }
+    /// The same two without the desktop shining through, for panels that lie on top of something.
+    static var solidCanvas: Color { now.solidCanvas }
+    static var solidMuted: Color { now.solidMuted }
+    static var control: Color { now.control }
+    static var text: Color { now.text }
+    static var secondary: Color { now.secondary }
+    static var border: Color { now.border }
+    static var hairline: Color { now.hairline }
+    static var selection: Color { now.selection }
+    static let hover = color(0x818B98, 0x656C76, alpha: (0.10, 0.14))
+    static var accent: Color { now.accent }
+    static var accentFill: Color { now.accentFill }
+    static var onAccent: Color { now.onAccent }
+    static var go: Color { now.go }
+    static var onGo: Color { now.onGo }
+
+    static var green: Color { now.green }
     static let greenFill = color(0x1F883D, 0x238636)
-    static let greenWash = color(0xDAFBE1, 0x12261E)
-    static let amber = color(0x9A6700, 0xD29922)
-    static let amberWash = color(0xFFF8C5, 0x272115)
+    static var greenWash: Color { now.greenWash }
+    static var amber: Color { now.amber }
+    static var amberWash: Color { now.amberWash }
     /// Behind the words that differ, on the wash of the same color.
     static let amberMark = color(0xF0D98C, 0x5C430F)
     static let greenMark = color(0xABF2BC, 0x1F5A32)
     static let redMark = color(0xFFC1BA, 0x72262A)
-    static let red = color(0xD1242F, 0xF85149)
+    static var red: Color { now.red }
     static let redFill = color(0xCF222E, 0xDA3633)
-    static let redWash = color(0xFFEBE9, 0x25171C)
-    static let tabLine = color(0xFD8C73, 0xF78166)
-    static let codeKeyword = color(0xCF222E, 0xFF7B72)
-    static let codeString = color(0x0A3069, 0xA5D6FF)
-    static let purple = color(0x8250DF, 0xAB7DF8)
-    static let teal = color(0x0B7F86, 0x39C5CF)
+    static var redWash: Color { now.redWash }
+    static var tabLine: Color { now.tabLine }
+    static var codeKeyword: Color { now.keyword }
+    static var codeString: Color { now.string }
+    static var purple: Color { now.purple }
+    static var teal: Color { now.teal }
     static let purpleFill = color(0x8250DF, 0x8250DF)
     static let grayFill = color(0x59636E, 0x59636E)
 
-    private static func color(_ light: Int, _ dark: Int, alpha: (Double, Double) = (1, 1)) -> Color {
+    fileprivate static func color(_ light: Int, _ dark: Int, alpha: (Double, Double) = (1, 1)) -> Color { color(Pair(UInt32(light), UInt32(dark)), alpha: alpha) }
+
+    static func color(_ pair: Pair, alpha: (Double, Double) = (1, 1)) -> Color {
         Color(nsColor: NSColor(name: nil) { look in
             let isDark = look.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            let hex = isDark ? dark : light
-            return NSColor(
-                srgbRed: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255,
-                blue: CGFloat(hex & 0xFF) / 255, alpha: isDark ? alpha.1 : alpha.0
-            )
+            return .hex(pair[isDark], isDark ? alpha.1 : alpha.0)
         })
     }
 
     /// Steady colors for the round account badges.
     static func badge(for login: String) -> Color {
-        let fills = [accentFill, purpleFill, greenFill, color(0xBC4C00, 0xBD561D), color(0xBF3989, 0xBF4B8A)]
+        let fills = [color(0x0969DA, 0x1F6FEB), purpleFill, greenFill, color(0xBC4C00, 0xBD561D), color(0xBF3989, 0xBF4B8A)]
         let sum = login.unicodeScalars.reduce(0) { $0 &+ Int($1.value) }
         return fills[sum % fills.count]
+    }
+}
+
+/// Holds the colors in use. It can be observed, so a change of theme redraws only what shows a color.
+@Observable
+final class Paint: @unchecked Sendable {
+    static let shared = Paint()
+
+    struct Coat {
+        let theme: ColorTheme
+        let accentKey: String
+        /// From 0, solid, to 1, clear.
+        let glass: Double
+        /// For text whose colors are worked out once and kept.
+        var id: String { theme.rawValue + accentKey }
+        let canvas, muted, solidCanvas, solidMuted, control, text, secondary, border, hairline, selection, accent, accentFill, onAccent, go, onGo: Color
+        let green, greenWash, amber, amberWash, red, redWash, tabLine, keyword, string, purple, teal: Color
+
+        init(_ theme: ColorTheme, accentKey: String, glass: Double) {
+            let accent = theme.accent(accentKey), s = Shades(theme, accent), isOwn = theme == .github && accent.id == "blue"
+            self.theme = theme
+            self.accentKey = accent.key
+            self.glass = glass
+            func see(_ pair: Pair, _ share: Double) -> Color { Theme.color(pair, alpha: (1 - share * glass, 1 - share * glass)) }
+            canvas = see(s.canvas, 0.7); muted = see(s.muted, 0.6); solidCanvas = Theme.color(s.canvas); solidMuted = Theme.color(s.muted)
+            control = Theme.color(s.control); text = Theme.color(s.text); secondary = Theme.color(s.secondary); border = Theme.color(s.border); hairline = Theme.color(s.hairline)
+            selection = isOwn ? Theme.color(0x818B98, 0x656C76, alpha: (0.20, 0.26)) : Theme.color(Pair(accent.light, accent.dark), alpha: (0.14, 0.18))
+            self.accent = Theme.color(s.accent); accentFill = Theme.color(s.accentFill); onAccent = Theme.color(s.onAccent); go = Theme.color(s.go); onGo = Theme.color(s.onGo)
+            green = Theme.color(s.green); greenWash = Theme.color(s.greenWash); amber = Theme.color(s.amber); amberWash = Theme.color(s.amberWash); red = Theme.color(s.red); redWash = Theme.color(s.redWash)
+            tabLine = isOwn ? Theme.color(0xFD8C73, 0xF78166) : Theme.color(s.accent)
+            keyword = Theme.color(s.keyword); string = Theme.color(s.string); purple = Theme.color(s.purple); teal = Theme.color(s.teal)
+        }
+    }
+
+    private(set) var coat = Paint.chosen()
+    @ObservationIgnored private var token: NSObjectProtocol?
+
+    private init() {
+        // "Reduce transparency" in the system settings wins over any theme.
+        token = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main) { [weak self] _ in self?.refresh() }
+    }
+
+    func refresh() { coat = Paint.chosen() }
+
+    private static func chosen() -> Coat {
+        let kept = UserDefaults.standard, theme = kept.string(forKey: "theme").flatMap(ColorTheme.init) ?? .github
+        let glass = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency ? 0 : theme.transparency(kept.object(forKey: "themeTransparency") as? Double ?? -1)
+        return Coat(theme, accentKey: kept.string(forKey: "themeAccent") ?? "", glass: glass)
+    }
+
+    @MainActor func set(_ theme: ColorTheme) {
+        guard theme != coat.theme else { return }
+        // Each theme starts with its own first accent and its own transparency.
+        for key in ["themeAccent", "themeTransparency"] { UserDefaults.standard.removeObject(forKey: key) }
+        UserDefaults.standard.set(theme.rawValue, forKey: "theme")
+        AppInfo.fade()
+        refresh()
+        AppInfo.applyAppearance()
+    }
+
+    @MainActor func set(accent key: String) {
+        UserDefaults.standard.set(key, forKey: "themeAccent")
+        refresh()
+    }
+
+    @MainActor func set(transparency: Double) {
+        UserDefaults.standard.set((transparency * 20).rounded() / 20, forKey: "themeTransparency")
+        refresh()
+    }
+}
+
+extension NSColor {
+    static func hex(_ value: UInt32, _ alpha: Double = 1) -> NSColor {
+        NSColor(srgbRed: CGFloat(value >> 16 & 0xFF) / 255, green: CGFloat(value >> 8 & 0xFF) / 255, blue: CGFloat(value & 0xFF) / 255, alpha: alpha)
+    }
+    var hexValue: UInt32 {
+        let c = usingColorSpace(.sRGB) ?? self
+        func byte(_ v: CGFloat) -> UInt32 { UInt32(min(max((v * 255).rounded(), 0), 255)) }
+        return byte(c.redComponent) << 16 | byte(c.greenComponent) << 8 | byte(c.blueComponent)
     }
 }
 
@@ -293,7 +379,7 @@ struct DeckButton: ButtonStyle {
                 .lineLimit(1)
                 .padding(.horizontal, 12)
                 .frame(height: 28)
-                .foregroundStyle(kind == .plain ? Theme.text : .white)
+                .foregroundStyle(kind == .plain ? Theme.text : kind == .go ? Theme.onGo : .white)
                 .background(fill, in: RoundedRectangle(cornerRadius: 6))
                 .overlay { if kind == .plain { RoundedRectangle(cornerRadius: 6).strokeBorder(over ? Theme.secondary : Theme.border) } }
                 .brightness(configuration.isPressed ? -0.08 : over && kind != .plain ? 0.05 : 0)
@@ -305,7 +391,7 @@ struct DeckButton: ButtonStyle {
         private var fill: Color {
             switch kind {
             case .plain: Theme.control
-            case .go: Theme.greenFill
+            case .go: Theme.go
             case .risk: Theme.redFill
             }
         }

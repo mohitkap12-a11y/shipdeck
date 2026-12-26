@@ -8,7 +8,7 @@ struct ShippedView: View {
     @AppStorage("shippedPeriod") private var period = Period.week
     @State private var hovered: Date?
 
-    static let colors = [Theme.accent, Theme.amber, Theme.purple, Theme.teal, Theme.secondary]
+    static var colors: [Color] { [Theme.accent, Theme.amber, Theme.purple, Theme.teal, Theme.secondary] }
 
     var body: some View {
         if store.hasShipped {

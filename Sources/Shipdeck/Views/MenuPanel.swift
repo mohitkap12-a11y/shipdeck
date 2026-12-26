@@ -50,7 +50,7 @@ struct MenuPanel: View {
             command("Quit", "⌘Q") { NSApp.terminate(nil) }.keyboardShortcut("q")
         }
         .padding(8).frame(width: 360)
-        .foregroundStyle(Theme.text).font(.system(size: 13)).background(Theme.muted)
+        .foregroundStyle(Theme.text).font(.system(size: 13)).background(Theme.solidMuted)
     }
 
     private var line: some View { Rectangle().fill(Theme.hairline).frame(height: 1).padding(.horizontal, 10).padding(.vertical, 6) }
@@ -135,19 +135,21 @@ struct MenuBarLabel: View {
 // MARK: - Settings
 
 struct SettingsView: View {
+    @AppStorage("settingsTab") private var tab = "general"
+
     var body: some View {
-        TabView {
-            GeneralSettings().tabItem { Label("General", systemImage: "gearshape") }
-            NotificationSettings().tabItem { Label("Notifications", systemImage: "bell") }
-            AccountSettings().tabItem { Label("Accounts", systemImage: "person.crop.circle") }
+        TabView(selection: $tab) {
+            GeneralSettings().tabItem { Label("General", systemImage: "gearshape") }.tag("general")
+            AppearanceSettings().tabItem { Label("Appearance", systemImage: "paintpalette") }.tag("appearance")
+            NotificationSettings().tabItem { Label("Notifications", systemImage: "bell") }.tag("notifications")
+            AccountSettings().tabItem { Label("Accounts", systemImage: "person.crop.circle") }.tag("accounts")
         }
-        .frame(width: 480)
+        .frame(width: 560)
     }
 }
 
 private struct GeneralSettings: View {
     @Environment(DeckStore.self) private var store
-    @AppStorage("appearance") private var appearance = "system"
     @AppStorage("menuBar") private var menuBar = true
     @AppStorage("mergeMethod") private var mergeMethod = MergeMethod.squash.rawValue
     @State private var opensAtLogin = SMAppService.mainApp.status == .enabled
@@ -155,11 +157,6 @@ private struct GeneralSettings: View {
 
     var body: some View {
         Form {
-            Picker("Appearance", selection: $appearance) {
-                Text("Match System").tag("system")
-                Text("Light").tag("light")
-                Text("Dark").tag("dark")
-            }
             Picker("When merging", selection: $mergeMethod) { ForEach(MergeMethod.allCases, id: \.rawValue) { Text($0.label).tag($0.rawValue) } }
             Toggle("Show in menu bar", isOn: $menuBar)
             Toggle("Open at login", isOn: $opensAtLogin).onChange(of: opensAtLogin) { _, on in
@@ -172,7 +169,6 @@ private struct GeneralSettings: View {
             updates
         }
         .formStyle(.grouped)
-        .onChange(of: appearance) { AppInfo.applyAppearance() }
     }
 
     @ViewBuilder private var updates: some View {

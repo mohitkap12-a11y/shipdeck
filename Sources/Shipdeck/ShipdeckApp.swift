@@ -73,17 +73,22 @@ enum AppInfo {
     /// "light", "dark" or "system". The windows fade over to the new colors.
     @MainActor static func setAppearance(_ name: String) {
         UserDefaults.standard.set(name, forKey: "appearance")
-        if !Motion.isReduced {
-            for window in NSApp.windows where window.isVisible {
-                let fade = CATransition()
-                fade.duration = 0.25
-                window.contentView?.superview?.layer?.add(fade, forKey: "theme")
-            }
-        }
+        fade()
         applyAppearance()
     }
 
+    @MainActor static func fade() {
+        guard !Motion.isReduced else { return }
+        for window in NSApp.windows where window.isVisible {
+            let fade = CATransition()
+            fade.duration = 0.25
+            window.contentView?.superview?.layer?.add(fade, forKey: "theme")
+        }
+    }
+
     @MainActor static func applyAppearance() {
+        // Aurora and Graphite have no light version.
+        if Paint.shared.coat.theme.isDarkOnly { NSApp.appearance = NSAppearance(named: .darkAqua); return }
         switch UserDefaults.standard.string(forKey: "appearance") {
         case "light": NSApp.appearance = NSAppearance(named: .aqua)
         case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
@@ -115,7 +120,7 @@ struct DeckCommands: Commands {
             Button("Past Pull Requests") { store.showsLive = false; store.show(.past) }
             ForEach(RepoSection.allCases.dropFirst().dropLast()) { s in Button(s.title) { store.go(s) } }
             Button("Back") { store.back() }.disabled(store.trail.isEmpty)
-            Button("Products") { store.showProducts() }.keyboardShortcut("p", modifiers: [.command, .shift])
+            Button("Products") { store.showProducts() }.keyboardShortcut("0")
             Button("Shipped") { store.showShipped() }.keyboardShortcut("s", modifiers: [.command, .shift])
             Button("Needs You") { store.showNeeds() }.keyboardShortcut("n", modifiers: [.command, .shift])
             Button("Insights") { store.showAllInsights() }.keyboardShortcut("i", modifiers: [.command, .shift])
@@ -124,7 +129,9 @@ struct DeckCommands: Commands {
             if let repo = store.selectedRepo { Button(store.isPinned(repo) ? "Unpin Repository" : "Pin Repository") { store.togglePin(repo) }.keyboardShortcut("p", modifiers: [.command, .shift]) }
             Divider()
             Button("Switch Light and Dark") { AppInfo.setAppearance(AppInfo.isDark ? "light" : "dark") }.keyboardShortcut("d", modifiers: [.command, .shift])
-            Button("Match System Theme") { AppInfo.setAppearance("system") }
+                .disabled(Paint.shared.coat.theme.isDarkOnly)
+            Button("Match System Light and Dark") { AppInfo.setAppearance("system") }.disabled(Paint.shared.coat.theme.isDarkOnly)
+            Picker("Color Theme", selection: Binding { Paint.shared.coat.theme } set: { Paint.shared.set($0) }) { ForEach(ColorTheme.allCases) { Text($0.title).tag($0) } }
             Divider()
             Button("Sync Now") { store.syncNow() }.keyboardShortcut("r")
             Divider()

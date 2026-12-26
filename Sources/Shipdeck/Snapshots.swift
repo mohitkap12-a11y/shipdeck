@@ -117,6 +117,8 @@ final class Snapshots {
             store.compose = nil
             await pause(0.8)
 
+            await products(look, window)
+
             store.showNeeds()
             await pause(0.8)
             await take("needs-\(look)", window)
@@ -195,6 +197,69 @@ final class Snapshots {
             await pause(0.4)
         }
         await panel()
+    }
+
+    /// A product from the list to "out everywhere", and the themes.
+    private func products(_ look: String, _ window: NSWindow) async {
+        UserDefaults.standard.set(false, forKey: "liveOpen")
+        store.showProducts()
+        await pause(0.8)
+        await take("products-\(look)", window)
+        guard let tide = store.repos.values.first(where: { $0.name == "tidewater" }), let kiln = store.repos.values.first(where: { $0.name == "kiln-cli" }) else { return }
+        store.showNext(tide.id)
+        await pause(0.8)
+        await take("next-\(look)", window)
+        for (name, sheet) in [("ship", Compose.ship(tide)), ("version", .version(tide)), ("setup", .setup(tide)), ("secret", .secret(kiln, "NPM_TOKEN"))] {
+            store.compose = sheet
+            await pause(1)
+            await take("\(name)-\(look)", window)
+            store.compose = nil
+            await pause(0.8)
+        }
+        store.showNext(kiln.id)
+        await pause(0.8)
+        await take("blocked-\(look)", window)
+
+        let before = (store.dock.latest[tide.id], store.dock.waiting[tide.id], store.dock.readings[tide.id])
+        store.startShip(tide)
+        store.demoShip(tide, stopsAt: 5)
+        await pause(1.5)
+        await take("shipping-\(look)", window)
+        store.dock.runs[tide.id]?.state = .failed
+        if let run = store.dock.runs[tide.id], let at = store.jobs[run.id]?.firstIndex(where: { $0.state == .running }) {
+            store.jobs[run.id]?[at].state = .failed
+            store.dock.excerpts[store.jobs[run.id]![at].id] = "error: The specified item could not be found in the keychain.\ncodesign failed with exit code 1"
+        }
+        await pause(0.6)
+        await take("stopped-\(look)", window)
+        store.endPlan(tide)
+        if let atlas = store.repos.values.first(where: { $0.name == "lamplight" }) { store.showNext(atlas.id); await pause(0.8); await take("out-\(look)", window) }
+        (store.dock.latest[tide.id], store.dock.waiting[tide.id], store.dock.readings[tide.id]) = before
+
+        // Each theme once, in the look that shows it best.
+        for theme in ColorTheme.allCases where theme != .github && (look == "dark" || !theme.isDarkOnly) {
+            Paint.shared.set(theme)
+            store.showNext(tide.id)
+            await pause(0.8)
+            await take("theme-\(theme.rawValue)-\(look)", window)
+            store.showProducts()
+            await pause(0.6)
+            await take("theme-\(theme.rawValue)-products-\(look)", window)
+        }
+        Paint.shared.set(.liquidGlass)
+        let small = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: false)
+        small.isReleasedWhenClosed = false
+        small.title = "Appearance"
+        small.contentView = NSHostingView(rootView: AppearanceSettings().frame(width: 560, height: 380).environment(store))
+        small.setContentSize(small.contentView!.fittingSize)
+        small.orderFront(nil)
+        await pause(0.8)
+        await take("appearance-\(look)", small)
+        small.close()
+        Paint.shared.set(.github)
+        NSApp.appearance = NSAppearance(named: look == "dark" ? .darkAqua : .aqua)
+        UserDefaults.standard.removeObject(forKey: "liveOpen")
+        await pause(0.6)
     }
 
     /// The menu bar panel lives in a window of its own, so it is hosted separately.

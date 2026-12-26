@@ -163,7 +163,7 @@ struct DiffRow: View {
             ZStack {
                 Text(line.kind == .added ? "+" : line.kind == .removed ? "−" : "").foregroundStyle(line.kind == .added ? Theme.green : Theme.red)
                 if over, let comment {
-                    Button(action: comment) { IconView(icon: .plus, size: 12).foregroundStyle(.white).frame(width: 18, height: 18).background(Theme.accentFill, in: RoundedRectangle(cornerRadius: 4)) }.buttonStyle(.plain).help("Comment on this line")
+                    Button(action: comment) { IconView(icon: .plus, size: 12).foregroundStyle(Theme.onAccent).frame(width: 18, height: 18).background(Theme.accentFill, in: RoundedRectangle(cornerRadius: 4)) }.buttonStyle(.plain).help("Comment on this line")
                 }
             }
             .frame(width: 24, height: 20)
@@ -193,6 +193,7 @@ struct DiffRow: View {
 enum Diffs {
     private static var parsed: [String: [DiffLine]] = [:]
     private static var colors: [String: AttributedString] = [:]
+    private static var painted = ""
 
     static func lines(_ file: FileChange) -> [DiffLine] {
         guard let patch = file.patch, !patch.isEmpty else { return [] }
@@ -204,7 +205,8 @@ enum Diffs {
     }
 
     static func colored(_ text: String, _ path: String) -> AttributedString {
-        let key = path + "\n" + text
+        let key = path + "\n" + text, paint = Paint.shared.coat.id
+        if paint != painted { colors = [:]; painted = paint }
         if let hit = colors[key] { return hit }
         if colors.count > 20_000 { colors = [:] }
         let made = Parsed.join(Syntax.spans(text, path: path))
