@@ -37,6 +37,8 @@ jobs:
           VERSION="${TAG#v}"
           gh release download "$TAG" --dir _site --pattern "Shipdeck-$VERSION.dmg" --pattern appcast.xml
           test -s "_site/Shipdeck-$VERSION.dmg" && test -s _site/appcast.xml
+          # An address that never changes and always holds the newest version, for links in posts and read-mes.
+          cp "_site/Shipdeck-$VERSION.dmg" _site/Shipdeck.dmg
           python3 scripts/changelog.py page "$VERSION" > _site/changelog.html
           printf 'window.SHIPDECK = { download: "Shipdeck-%s.dmg", version: "%s" };\n' "$VERSION" "$VERSION" > _site/config.js
           echo "Offering Shipdeck $VERSION"
@@ -49,10 +51,28 @@ jobs:
             sed -i "s#href=\"https://github.com/$GITHUB_REPOSITORY_OWNER\"#href=\"https://github.com/$GITHUB_REPOSITORY\"#g" _site/*.html
           fi
       - name: Give every file a new address, so browsers never mix old pictures with a new page
-        run: sed -E -i "s#(src|href)=\"((img/)?[a-z0-9-]+\.(webp|png|css|js))\"#\1=\"\2?v=${GITHUB_SHA::8}\"#g" _site/*.html
+        run: sed -E -i "s#(src|href)=\"((img/)?[a-z0-9-]+\.(webp|png|css|js))\"#\1=\"\2?v=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT\"#g" _site/*.html
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
       - id: deploy
         uses: actions/deploy-pages@v5
+      # Downloads what a visitor would get and compares it with the release.
+      - name: Check the download
+        env:
+          SITE: ${{ steps.deploy.outputs.page_url }}
+        run: |
+          set -euo pipefail
+          [ -f _site/Shipdeck.dmg ] || exit 0
+          FILE="$(sed -n 's/.*download: "\([^"]*\)".*/\1/p' _site/config.js)"
+          for _ in $(seq 20); do
+            if curl -fsSL "$SITE$FILE" -o button.dmg && curl -fsSL "${SITE}Shipdeck.dmg?$RANDOM" -o latest.dmg && cmp button.dmg _site/Shipdeck.dmg && cmp latest.dmg _site/Shipdeck.dmg; then
+              echo "The button gives $FILE, $(stat -c%s button.dmg) bytes, the same as the newest release"
+              curl -fsSL "${SITE}appcast.xml?$RANDOM" | grep -E "shortVersionString|<enclosure"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::The website does not hand out the newest release"
+          exit 1

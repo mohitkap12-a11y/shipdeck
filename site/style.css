@@ -43,6 +43,10 @@ img{display:block;max-width:100%;height:auto}
 .nav nav .github{gap:8px;margin-left:10px;padding:0 14px;border-radius:10px;background:none;box-shadow:inset 0 0 0 1.5px currentColor;transition:background-color .16s,transform .16s var(--ease)}
 .nav nav .github:hover{background:#ffffff1f;transform:translateY(-1px)}
 .nav nav .github:active{transform:translateY(1px)}
+.nav nav .get{margin-left:10px;padding:0 16px;border-radius:10px;background:var(--foam);color:var(--ink);font-weight:600;transition:background-color .16s,transform .16s var(--ease)}
+.nav nav .get:hover{background:#fff;transform:translateY(-1px)}
+.nav nav .get:active{transform:translateY(1px)}
+.nav nav [hidden]{display:none}
 .nav nav:has(.github){margin-right:0}
 
 /* Hero */
@@ -172,8 +176,9 @@ kbd{display:inline-block;min-width:26px;padding:1px 6px;margin-right:2px;border-
 footer{background:var(--sea);color:#fff;font-size:14px;padding-block:22px 28px}
 footer .wrap{display:flex;flex-wrap:wrap;gap:6px 40px;justify-content:space-between}
 
+@media (max-width:1140px){.nav nav a[href="#tour"],.nav nav a[href="#details"]{display:none}}
+@media (max-width:880px){.nav nav a[href="#insights"]{display:none}}
 @media (max-width:1000px){
-  .nav nav a[href="#tour"],.nav nav a[href="#details"]{display:none}
   .tiles .wide,.tiles .slim,.tiles .half{grid-column:span 6}
   .all{grid-template-columns:repeat(3,minmax(0,1fr))}
   .hero-copy{max-width:min(620px,86%)}
@@ -217,4 +222,4 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:6px 40px;justify-content:space-betw
 .log ul{padding:0;list-style:none}
 .log li{padding-block:10px;border-top:1px solid #d5dfe8;max-width:46em}
 .log p{max-width:42em}
-@media (max-width:640px){.log article{grid-template-columns:1fr}.log .nav nav a[href="./#get"]{display:flex!important}}
+@media (max-width:640px){.log article{grid-template-columns:1fr}.log .nav nav .get{display:flex!important;padding:0 14px;background:var(--foam)}}
