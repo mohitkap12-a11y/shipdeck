@@ -8,7 +8,6 @@ Repository, Settings, Secrets and variables, Actions. The first six are the same
 |---|---|---|
 | Secret | `DEVELOPER_ID_CERT_P12_BASE64` | the Developer ID Application certificate with its private key, as a `.p12` in Base64 |
 | Secret | `DEVELOPER_ID_CERT_PASSWORD` | the password of that `.p12` |
-| Secret | `DEVELOPER_ID_IDENTITY` | `Developer ID Application: Name (TEAMID)` |
 | Secret | `NOTARY_API_KEY_P8_BASE64` | the App Store Connect API key (`.p8`) in Base64 |
 | Secret | `NOTARY_API_KEY_ID` | its key ID |
 | Secret | `NOTARY_API_ISSUER_ID` | the issuer ID |
@@ -20,7 +19,7 @@ export them again on the Mac that made them:
 
 ```bash
 # Certificate: copies DEVELOPER_ID_CERT_P12_BASE64. The password you choose is DEVELOPER_ID_CERT_PASSWORD.
-security find-identity -v -p codesigning | grep "Developer ID Application"   # the text in quotes is DEVELOPER_ID_IDENTITY
+security find-identity -v -p codesigning | grep "Developer ID Application"   # has to list exactly one
 security export -k ~/Library/Keychains/login.keychain-db -t identities -f pkcs12 -P "CHOOSE-A-PASSWORD" -o ~/Desktop/signing.p12
 base64 -i ~/Desktop/signing.p12 | pbcopy
 

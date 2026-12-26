@@ -83,17 +83,17 @@ enum SampleData {
         found(site) { $0.orgRequiresTwoFactor = false }
 
         fillShelf(store, now: now, wake: wake, resize: resize, tide: tide, kiln: kiln)
-        func facts(_ pull: PullRequest, _ repo: Repo, _ change: (inout PullFacts) -> Void = { _ in }) -> PullFacts {
+        func known(_ pull: PullRequest, _ repo: Repo, _ change: (inout PullFacts) -> Void = { _ in }) -> PullFacts {
             var f = PullFacts(repo: repo.fullName, number: pull.number, title: pull.title, author: pull.authorLogin, branch: pull.branch, isDraft: pull.state == .draft, updatedAt: pull.updatedAt)
             change(&f)
             return f
         }
         store.needFacts = [
             me.id: [
-                facts(battery, tide) { $0.decision = "APPROVED" }, facts(resize, kiln) { $0.checks = .failed }, facts(tabs, kiln), facts(tone, field),
-                facts(video, press) { $0.decision = "CHANGES_REQUESTED" }, facts(layers, atlas) { $0.checks = .failed }, facts(poll, tide), facts(wake, tide), facts(logs, tide),
+                known(battery, tide) { $0.decision = "APPROVED" }, known(resize, kiln) { $0.checks = .failed }, known(tabs, kiln), known(tone, field),
+                known(video, press) { $0.decision = "CHANGES_REQUESTED" }, known(layers, atlas) { $0.checks = .failed }, known(poll, tide), known(wake, tide), known(logs, tide),
             ],
-            studio.id: [facts(price, site) { $0.asksMe = true }],
+            studio.id: [known(price, site) { $0.asksMe = true }],
         ]
         store.shelf.forms["forms|\(tide.id)|main"] = [WorkflowForm(workflow: Workflow(id: 9, name: "Release", path: ".github/workflows/release.yml"), inputs: [
             WorkflowInput(name: "version", about: "Version to release", isRequired: true, value: "2.4.0"),
