@@ -356,7 +356,7 @@ struct ShareCard: View {
                 if !report.releases.isEmpty { Text(report.releases.count == 1 ? "1 release." : "\(report.releases.count) releases.") }
                 Text(report.repoCount == 1 ? "1 repository." : "\(report.repoCount) repositories.")
             }
-            .font(.system(size: 84, weight: .semibold)).tracking(-1.5).foregroundStyle(ink)
+            .font(.system(size: 76, weight: .semibold)).tracking(-1.5).foregroundStyle(ink)
             Spacer()
             HStack(alignment: .bottom, spacing: report.slots.count > 14 ? 6 : 12) {
                 ForEach(report.slots) { s in RoundedRectangle(cornerRadius: 4).fill(s.total == 0 ? soft.opacity(0.35) : blue).frame(height: max(100 * CGFloat(s.total) / top, 5)).frame(maxWidth: .infinity) }

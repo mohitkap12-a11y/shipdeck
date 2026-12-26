@@ -60,7 +60,7 @@ img{display:block;max-width:100%;height:auto}
 .chapters p{margin-top:18px;color:var(--mist);max-width:30em}
 .window{position:relative}
 .window img{width:100%;border-radius:12px;filter:drop-shadow(0 30px 60px #0009)}
-.js .tour.pinned{height:420vh}
+.js .tour.pinned{height:620vh}
 .js .pinned .stage{position:sticky;top:0;height:100vh;display:flex;align-items:center}
 .js .pinned .stage .wrap{width:100%}
 .js .pinned .chapters{position:relative;height:340px}
@@ -136,6 +136,7 @@ img{display:block;max-width:100%;height:auto}
 .details dt{font-weight:680;font-stretch:112%;font-size:21px;margin-bottom:8px}
 .details dd{color:var(--slate);margin:0}
 .needs{margin-top:clamp(36px,6vh,60px);padding-top:20px;border-top:2px solid var(--ink);font-weight:560}
+.keys{white-space:nowrap}
 kbd{display:inline-block;min-width:26px;padding:1px 6px;margin-right:2px;border-radius:6px;background:var(--ice);color:var(--ink);font:600 14px/22px Archivo,sans-serif;text-align:center}
 
 /* Close */
@@ -159,7 +160,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:6px 40px;justify-content:space-betw
 }
 @media (max-width:640px){
   body{font-size:16px}
-  .nav nav a:not([href="#live"]){display:none}
+  .nav nav a:not([href="#live"],[href="changelog.html"]){display:none}
   .hero-copy{top:96px;max-width:none;left:var(--edge);right:var(--edge)}
   .hero-copy p{margin:16px 0 22px}
   .btn:not(.small){width:100%}
@@ -181,10 +182,10 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:6px 40px;justify-content:space-betw
 .log h1{font-size:clamp(36px,4.6vw,68px);margin-bottom:clamp(40px,7vh,72px)}
 .log article{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,8fr);gap:16px clamp(28px,5vw,90px);padding-block:36px 48px;border-top:2px solid var(--ink)}
 .log article h2{font-size:clamp(26px,2.4vw,36px)}
-.log time{display:block;margin-top:8px;color:var(--slate)}
+.log header p,.log time{display:block;margin-top:8px;color:var(--slate)}
 .log article>div>p:first-child{font-size:20px;font-weight:560}
 .log h3{margin:28px 0 10px;font-size:17px;font-weight:680}
 .log ul{padding:0;list-style:none}
 .log li{padding-block:10px;border-top:1px solid #d5dfe8;max-width:46em}
 .log p{max-width:42em}
-@media (max-width:640px){.log article{grid-template-columns:1fr}.log .nav nav a{display:flex!important}}
+@media (max-width:640px){.log article{grid-template-columns:1fr}.log .nav nav a:not([href="./#tour"]){display:flex!important}}

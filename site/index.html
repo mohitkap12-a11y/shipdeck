@@ -29,6 +29,7 @@
       <a href="#live">Live view</a>
       <a href="#insights">Insights</a>
       <a href="#details">Details</a>
+      <a href="changelog.html">Changelog</a>
     </nav>
   </div>
 </header>
@@ -55,15 +56,19 @@
     <div class="wrap">
       <ol class="chapters">
         <li class="on"><h2>Repositories sort themselves by what is happening</h2><p>The one your agents pushed to a second ago is on top. Pick it to see its open and past pull requests, with one segment for every job.</p></li>
-        <li><h2>Failed builds explain themselves</h2><p>The lines around the error are already there, next to the button that runs the job again. You decide before you open a browser.</p></li>
-        <li><h2>Twelve minutes of builds at a glance</h2><p>Each run is a bar that grows toward now. The dashed part is how long it still needs, going by its last runs.</p></li>
+        <li><h2>Needs You collects what waits for you</h2><p>Failed checks, requested changes, conflicts and pull requests that are ready to merge, from every repository in one list.</p></li>
+        <li><h2>Failed builds explain themselves</h2><p>The lines around the error are already there, next to the button that runs the job again.</p></li>
+        <li><h2>Conflicts get solved in the same window</h2><p>Both versions sit side by side with the exact words that differ. Pick one, keep both or write your own, then commit the merge.</p></li>
         <li><h2>Repository settings get a second pair of eyes</h2><p>Open branches, idle keys and loose tokens are listed with the exact change that fixes them.</p></li>
+        <li><h2>Shipped adds up your day, week or month</h2><p>See what was merged and released, which agent wrote it and how long it took. Share it as text or as a picture. Private repositories stay out unless you add them.</p></li>
       </ol>
       <div class="window">
         <img class="on" src="img/dashboard.webp" width="2880" height="1800" alt="Shipdeck window with repositories on the left, pull requests in the middle and one pull request with its running jobs on the right">
+        <img src="img/needs.webp" width="2880" height="1800" loading="lazy" alt="The Needs You list with failed checks, requested changes and pull requests ready to merge">
         <img src="img/failure.webp" width="2880" height="1800" loading="lazy" alt="A failed Windows job with the error from its log and a Re-run Job button">
-        <img src="img/live.webp" width="2880" height="1800" loading="lazy" alt="The live view with every run of the last twelve minutes on a timeline">
+        <img src="img/conflict.webp" width="2880" height="1800" loading="lazy" alt="The conflict editor with both versions of a file and the differing words highlighted">
         <img src="img/insights.webp" width="2880" height="1800" loading="lazy" alt="A list of repository problems with the change that fixes the selected one">
+        <img src="img/shipped.webp" width="2880" height="1800" loading="lazy" alt="The Shipped dashboard with 27 merged pull requests in a week, a bar for every day and a count for every agent">
       </div>
     </div>
   </div>
@@ -113,11 +118,14 @@
   <div class="wrap">
     <h2>Made for a Mac, and for a long day next to your editor</h2>
     <dl>
-      <div><dt>Native</dt><dd>Written in SwiftUI. No browser inside. Light and dark follow your Mac.</dd></div>
+      <div><dt>Native</dt><dd>Written in SwiftUI. No browser inside. Light and dark follow your Mac, or the button in the toolbar.</dd></div>
       <div><dt>Private</dt><dd>It talks to GitHub, and looks on this website for updates. Your sign-in stays in the Mac’s Keychain.</dd></div>
       <div><dt>Quick to notice</dt><dd>Repositories with running work are checked every 5 seconds. Quiet ones wait their turn.</dd></div>
-      <div><dt>Several accounts</dt><dd>Switch with <kbd>⌘</kbd><kbd>2</kbd> or see them all together with <kbd>⌘</kbd><kbd>1</kbd>. GitHub Enterprise Server works too.</dd></div>
+      <div><dt>Several accounts</dt><dd>Switch with <span class="keys"><kbd>⌘</kbd><kbd>2</kbd></span> or see them all together with <span class="keys"><kbd>⌘</kbd><kbd>1</kbd></span>. GitHub Enterprise Server works too.</dd></div>
       <div><dt>Asks first</dt><dd>Merging, closing, deleting and changing a setting each wait for your yes, in a sheet that says what will change.</dd></div>
+      <div><dt>Find anything</dt><dd>Press <span class="keys"><kbd>⌘</kbd><kbd>K</kbd></span> and type a few letters of a repository, pull request, issue, file or command.</dd></div>
+      <div><dt>Everything in the app</dt><dd>Conversations, reviews, commits, files, issues, releases and logs open here, and so do the forms to write them.</dd></div>
+      <div><dt>Up to date</dt><dd>New versions download in the background and install when you quit. The <a href="changelog.html">changelog</a> says what is different.</dd></div>
       <div><dt>In the menu bar</dt><dd>Close the window and the count of running builds stays there. Failures send a notification.</dd></div>
     </dl>
     <p class="needs">Needs macOS 14 or later on Apple silicon.</p>
@@ -129,7 +137,7 @@
     <img src="img/icon-512.webp" width="512" height="512" loading="lazy" alt="Shipdeck icon: a ship whose decks are three progress bars">
     <div>
       <h2 data-get>Shipdeck 1.0 is being loaded</h2>
-      <p data-get-text>The first version is in testing. The download button appears here on the day it ships.</p>
+      <p data-get-text>The first version is in testing. The download button appears here on the day it ships. <a href="changelog.html">See what is in it</a></p>
       <a class="btn solid" data-download href="#live">Try the live view</a>
     </div>
   </div>
@@ -142,6 +150,7 @@
   <div class="wrap">
     <p>© 2026 Mohit Kapoor. Shipdeck is not affiliated with GitHub. GitHub is a trademark of GitHub, Inc.</p>
     <p>Icons in the app: Octicons, MIT license. Typeface: Archivo, SIL Open Font License.</p>
+    <p><a href="changelog.html">Changelog</a></p>
   </div>
 </footer>
 <script src="config.js"></script>

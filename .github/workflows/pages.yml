@@ -4,7 +4,7 @@ name: Website
 on:
   push:
     branches: [main]
-    paths: ["site/**", ".github/workflows/pages.yml"]
+    paths: ["site/**", CHANGELOG.md, scripts/changelog.py, ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:
@@ -32,7 +32,7 @@ jobs:
           cp -R site _site
           # Fails loudly when GitHub does not answer: a website without the feed would cut everyone off from updates.
           TAG="$(gh release list --exclude-drafts --exclude-pre-releases --limit 50 --json tagName,isLatest --jq '.[] | select(.isLatest) | .tagName')"
-          if [ -z "$TAG" ]; then echo "No release yet"; exit 0; fi
+          if [ -z "$TAG" ]; then python3 scripts/changelog.py page > _site/changelog.html; echo "No release yet"; exit 0; fi
           VERSION="${TAG#v}"
           gh release download "$TAG" --dir _site --pattern "Shipdeck-$VERSION.dmg" --pattern appcast.xml
           test -s "_site/Shipdeck-$VERSION.dmg" && test -s _site/appcast.xml

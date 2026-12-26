@@ -5,7 +5,8 @@
   changelog.py check 1.0.0                          fails unless 1.0.0 has a date and notes
   changelog.py notes 1.0.0                          its notes, in Markdown
   changelog.py appcast 1.0.0 BUILD URL LENGTH SIG   the feed the updater reads
-  changelog.py page 1.0.0                           the website's version history, up to 1.0.0
+  changelog.py page [1.0.0]                         the website's version history, up to 1.0.0. Without a version:
+                                                    nothing is released yet, and the newest one is announced
 """
 import html
 import re
@@ -100,13 +101,16 @@ def body(notes):
     return "\n".join(out)
 
 
-def page(newest):
+def page(newest=None):
     rows = []
     for version, day, notes in releases():
-        if number(version) > number(newest):
+        if newest and number(version) > number(newest):
             continue
-        shown = datetime.strptime(day, "%Y-%m-%d").strftime("%-d %B %Y") if re.fullmatch(r"\d{4}-\d\d-\d\d", day) else ""
-        rows.append(f'<article id="v{version}"><header><h2>{version}</h2><time datetime="{day}">{shown}</time></header><div>{body(notes)}</div></article>')
+        if newest and re.fullmatch(r"\d{4}-\d\d-\d\d", day):
+            when = f'<time datetime="{day}">{datetime.strptime(day, "%Y-%m-%d").strftime("%-d %B %Y")}</time>'
+        else:
+            when = "<p>In testing, not released yet</p>"
+        rows.append(f'<article id="v{version}"><header><h2>{version}</h2>{when}</header><div>{body(notes)}</div></article>')
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -122,7 +126,7 @@ def page(newest):
 <body class="log">
 <header class="nav solid"><div class="wrap">
   <a class="brand" href="./"><img src="img/icon-64.png" width="32" height="32" alt="">Shipdeck</a>
-  <nav aria-label="Main"><a href="./#live">Live view</a><a href="./#get">Download</a></nav>
+  <nav aria-label="Main"><a href="./#tour">Tour</a><a href="./#live">Live view</a><a href="./#get">Download</a></nav>
 </div></header>
 <main><div class="wrap">
 <h1>What’s new in Shipdeck</h1>

@@ -143,7 +143,7 @@ jobs:
           scripts/changelog.py appcast "$VERSION" "$BUILD" "https://mohitkap12-a11y.github.io/shipdeck/Shipdeck-$VERSION.dmg" "$(stat -f%z "$DMG")" "$SIGNATURE" > dist/appcast.xml
           xmllint --noout dist/appcast.xml
           (cd dist && shasum -a 256 "Shipdeck-$VERSION.dmg" > SHA256SUMS)
-          scripts/changelog.py notes "$VERSION" > "$RUNNER_TEMP/notes.md"
+          { scripts/changelog.py notes "$VERSION"; printf "\n### Install\nOpen the disk image and drag Shipdeck to Applications. Needs macOS 14 or later on Apple silicon. Signed and notarized by Apple.\n\nEvery version: https://mohitkap12-a11y.github.io/shipdeck/changelog.html\n"; } > "$RUNNER_TEMP/notes.md"
 
       - name: Create the GitHub release
         if: github.event_name == 'push'
