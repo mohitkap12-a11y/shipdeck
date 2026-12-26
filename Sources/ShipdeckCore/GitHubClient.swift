@@ -154,7 +154,7 @@ public actor GitHubClient {
         try await check(response, data)
 
         // GraphQL reports failures with status 200 and an `errors` list.
-        struct Reply: Decodable { struct Failure: Decodable { var message: String }; struct Any: Decodable {}; var errors: [Failure]?; var data: Any? }
+        struct Reply: Decodable { struct Failure: Decodable { var message: String }; struct Something: Decodable {}; var errors: [Failure]?; var data: Something? }
         // An organization with single sign-on hides its part and still answers the rest. That is good enough for a list.
         if let reply = try? JSONDecoder().decode(Reply.self, from: data), let failure = reply.errors?.first, !(allowsGaps && reply.data != nil) {
             throw GitHubError.rejected(failure.message)
