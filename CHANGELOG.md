@@ -4,7 +4,7 @@ People read this file: the update window, the What's New sheet in the app, the G
 One `## x.y.z - yyyy-mm-dd` heading per version, newest first. Below it one or two plain sentences, then the groups
 `### New`, `### Improved` and `### Fixed`, each with short points. Say what someone can do now, not what the code does.
 
-## 1.0.0 - Unreleased
+## 1.0.0 - 2026-12-27
 
 The first release. All your GitHub accounts, live in one Mac window, from the first commit to the release.
 
