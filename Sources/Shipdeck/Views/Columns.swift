@@ -36,8 +36,9 @@ struct RepoList: View {
             }
             .padding(.horizontal, 8)
 
+            let pins = list.prefix { store.isPinned($0.id) }
             HStack {
-                Text("Repositories")
+                Text(pins.isEmpty ? "Repositories" : "Pinned")
                 Spacer()
                 Text("Latest activity")
             }
@@ -45,7 +46,11 @@ struct RepoList: View {
 
             ScrollView {
                 LazyVStack(spacing: 2) {
-                    ForEach(list) { repo in RepoRow(repo: repo) }
+                    ForEach(pins) { repo in RepoRow(repo: repo) }
+                    if !pins.isEmpty, pins.count < list.count {
+                        Text("Repositories").caption().frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.top, 14).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
+                    }
+                    ForEach(list.dropFirst(pins.count)) { repo in RepoRow(repo: repo) }
                     if list.isEmpty { empty }
                 }
                 .padding(.horizontal, 8).padding(.bottom, 8)
@@ -88,10 +93,13 @@ struct Placeholder: View {
 
 private struct RepoRow: View {
     @Environment(DeckStore.self) private var store
+    @Environment(\.showsHover) private var showsHover
     let repo: Repo
+    @State private var over = false
 
     var body: some View {
         let state = store.summary(repo)
+        let isPinned = store.isPinned(repo.id), isOver = over || showsHover
         RowButton(isSelected: store.selectedRepo == repo.id && !store.showsAllInsights) { store.select(repo: repo.id) } label: {
             HStack(spacing: 10) {
                 if let state { StateIcon(state: state) } else { IconView(icon: repo.isPrivate ? .lock : .repo).foregroundStyle(Theme.secondary) }
@@ -103,11 +111,26 @@ private struct RepoRow: View {
                 Ticking(isLive: false) { now in
                     Text(state == .running ? "now" : Clock.ago(store.lastActivity(repo), now: now)).caption().monospacedDigit()
                 }
+                .opacity(isOver ? 0 : 1)
             }
             .padding(.horizontal, 12).frame(height: 50)
         }
         .help(repo.fullName)
+        .overlay(alignment: .trailing) {
+            Button { store.togglePin(repo.id) } label: {
+                IconView(icon: .pin, size: 14).foregroundStyle(isPinned ? Theme.accent : Theme.secondary).frame(width: 28, height: 28).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).padding(.trailing, 6).opacity(isOver ? 1 : 0)
+            .help(isPinned ? "Unpin" : "Pin to the top").accessibilityLabel(isPinned ? "Unpin \(repo.name)" : "Pin \(repo.name)")
+        }
+        .onHover { over = $0 }
         .contextMenu {
+            Button(isPinned ? "Unpin" : "Pin to Top") { store.togglePin(repo.id) }
+            if isPinned {
+                Button("Move Up") { store.movePin(repo.id, by: -1) }.disabled(store.pinNeighbour(repo.id, by: -1) == nil)
+                Button("Move Down") { store.movePin(repo.id, by: 1) }.disabled(store.pinNeighbour(repo.id, by: 1) == nil)
+            }
+            Divider()
             ForEach(RepoSection.allCases) { s in Button(s.title) { store.go(s, in: repo.id) } }
             Divider()
             Button("Copy Link") { copy(repo.webURL.absoluteString) }

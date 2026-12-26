@@ -68,6 +68,21 @@ enum AppInfo {
         return all[at + 1]
     }
 
+    @MainActor static var isDark: Bool { NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua }
+
+    /// "light", "dark" or "system". The windows fade over to the new colors.
+    @MainActor static func setAppearance(_ name: String) {
+        UserDefaults.standard.set(name, forKey: "appearance")
+        if !Motion.isReduced {
+            for window in NSApp.windows where window.isVisible {
+                let fade = CATransition()
+                fade.duration = 0.25
+                window.contentView?.superview?.layer?.add(fade, forKey: "theme")
+            }
+        }
+        applyAppearance()
+    }
+
     @MainActor static func applyAppearance() {
         switch UserDefaults.standard.string(forKey: "appearance") {
         case "light": NSApp.appearance = NSAppearance(named: .aqua)
@@ -80,6 +95,8 @@ enum AppInfo {
 struct DeckCommands: Commands {
     let store: DeckStore
     @Environment(\.openWindow) private var openWindow
+
+    @AppStorage("liveOpen") private var isLiveOpen = true
 
     var body: some Commands {
         CommandGroup(after: .appInfo) {
@@ -98,7 +115,12 @@ struct DeckCommands: Commands {
             ForEach(RepoSection.allCases.dropFirst().dropLast()) { s in Button(s.title) { store.go(s) } }
             Button("Back") { store.back() }.disabled(store.trail.isEmpty)
             Button("Insights") { store.showAllInsights() }.keyboardShortcut("i", modifiers: [.command, .shift])
-            Button(store.showsLive ? "Hide Live View" : "Show Live View") { Motion.run(Motion.enter) { store.showsLive.toggle() } }.keyboardShortcut("l")
+            Button(store.showsLive ? "Close Full Live View" : "Open Full Live View") { Motion.run(Motion.enter) { store.showsLive.toggle() } }.keyboardShortcut("l")
+            Button(isLiveOpen ? "Collapse Live Panel" : "Expand Live Panel") { store.showsLive = false; Motion.run(Motion.enter) { isLiveOpen.toggle() } }.keyboardShortcut("l", modifiers: [.command, .shift])
+            if let repo = store.selectedRepo { Button(store.isPinned(repo) ? "Unpin Repository" : "Pin Repository") { store.togglePin(repo) }.keyboardShortcut("p", modifiers: [.command, .shift]) }
+            Divider()
+            Button("Switch Light and Dark") { AppInfo.setAppearance(AppInfo.isDark ? "light" : "dark") }.keyboardShortcut("d", modifiers: [.command, .shift])
+            Button("Match System Theme") { AppInfo.setAppearance("system") }
             Divider()
             Button("Sync Now") { store.syncNow() }.keyboardShortcut("r")
             Divider()

@@ -9,7 +9,8 @@ One `## x.y.z - yyyy-mm-dd` heading per version, newest first. Below it one or t
 The first release. All your GitHub accounts, live in one window.
 
 ### New
-- **One list for every account.** Repositories sort themselves by latest activity, and the ones with running builds stay on top.
+- **One list for every account.** Repositories sort themselves by latest activity, and the ones with running builds stay on top. Pin the ones you want above all others.
+- **Your window, your way.** Switch between light and dark from the toolbar, and collapse the live panel when you need the room.
 - **Missing files, added for you.** Choose a license or edit the security policy, and Shipdeck opens the pull request.
 - **Sign in on GitHub.** Enter a short code on github.com and you are in. Shipdeck never sees your password.
 - **Pull requests, start to finish.** Read the description and the conversation as on GitHub, go through the changed files with every changed word highlighted, comment on a line, review, merge, revert or close.

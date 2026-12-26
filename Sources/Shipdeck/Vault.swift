@@ -49,6 +49,8 @@ struct Saved: Codable {
     var insights: [String: [Insight]] = [:]
     var checkedAt: [String: Date] = [:]
     var ignored: Set<String> = []
+    /// Optional, because files from before pins existed do not have it.
+    var pinned: [String]?
     var events: [DeckEvent] = []
     var readAt: Date = .distantPast
     var selectedRepo: String?

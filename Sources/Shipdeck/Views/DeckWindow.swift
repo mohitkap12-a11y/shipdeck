@@ -125,6 +125,7 @@ private struct DeckToolbar: ToolbarContent {
         ToolbarItem(placement: .navigation) { AccountMenu().environment(store) }
         ToolbarItem(placement: .principal) { HostedCapsule(store: store).frame(width: 440, height: 30) }
         ToolbarItem { SyncStatus().environment(store) }
+        ToolbarItem { ThemeButton() }
         ToolbarItem { InboxButton().environment(store) }
     }
 }
@@ -203,6 +204,25 @@ private struct ActivityCapsule: View {
     }
 }
 
+/// One click for light or dark. A right-click goes back to what the Mac uses.
+private struct ThemeButton: View {
+    @Environment(\.colorScheme) private var scheme
+    @AppStorage("appearance") private var appearance = "system"
+
+    var body: some View {
+        let dark = scheme == .dark
+        IconButton(icon: dark ? .sun : .moon, help: "Switch to the \(dark ? "light" : "dark") theme (⇧⌘D). Right-click to match your Mac.") { AppInfo.setAppearance(dark ? "light" : "dark") }
+            .contextMenu {
+                Picker("Theme", selection: Binding { appearance } set: { AppInfo.setAppearance($0) }) {
+                    Text("Match System").tag("system")
+                    Text("Light").tag("light")
+                    Text("Dark").tag("dark")
+                }
+                .pickerStyle(.inline).labelsHidden()
+            }
+    }
+}
+
 private struct SyncStatus: View {
     @Environment(DeckStore.self) private var store
 
@@ -267,6 +287,7 @@ struct AccountMenu: View {
         }
         .buttonStyle(.plain)
         .help("Switch account")
+        .contextMenu { if let current { AccountActions(account: current, close: {}).environment(store) } }
         .popover(isPresented: $isOpen, arrowEdge: .bottom) { AccountList(close: { isOpen = false }) }
     }
 
@@ -279,8 +300,8 @@ struct AccountList: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if store.accounts.count > 1 { row(nil, 1) }
-            ForEach(Array(store.accounts.enumerated()), id: \.element.id) { i, account in row(account, i + 2) }
+            if store.accounts.count > 1 { AccountRow(account: nil, key: 1, close: close) }
+            ForEach(Array(store.accounts.enumerated()), id: \.element.id) { i, account in AccountRow(account: account, key: i + 2, close: close) }
             Rectangle().fill(Theme.hairline).frame(height: 1).padding(.horizontal, 10).padding(.vertical, 6)
             RowButton { close(); store.isAddingAccount = true } label: {
                 HStack(spacing: 16) {
@@ -292,11 +313,35 @@ struct AccountList: View {
         }
         .padding(6).frame(width: 320).foregroundStyle(Theme.text).font(.system(size: 13))
     }
+}
 
-    private func row(_ account: Account?, _ key: Int) -> some View {
+/// What can be done with an account, for a right-click and for the button on its row.
+private struct AccountActions: View {
+    @Environment(DeckStore.self) private var store
+    let account: Account
+    let close: () -> Void
+
+    var body: some View {
+        if store.health[account.id]?.needsSignIn == true { Button("Sign In…") { close(); store.signIn(account) } }
+        Button("Open Profile on GitHub") { if let url = URL(string: "https://\(account.host)/\(account.login)") { NSWorkspace.shared.open(url) } }
+        Divider()
+        Button("Remove…", role: .destructive) { close(); store.askRemove(account) }
+    }
+}
+
+private struct AccountRow: View {
+    @Environment(DeckStore.self) private var store
+    @Environment(\.showsHover) private var showsHover
+    let account: Account?
+    let key: Int
+    let close: () -> Void
+    @State private var over = false
+
+    var body: some View {
         let mine = store.repos.values.filter { account == nil || $0.accountID == account?.id }
         let running = mine.reduce(0) { $0 + store.liveRuns(in: $1.id).count }
-        return RowButton(isSelected: store.scope == account?.id) { store.switchScope(to: account?.id); close() } label: {
+        let isOver = (over || showsHover) && account != nil
+        RowButton(isSelected: store.scope == account?.id) { store.switchScope(to: account?.id); close() } label: {
             HStack(spacing: 10) {
                 Badge(text: account?.initials ?? "All", color: account.map { Theme.badge(for: $0.login) } ?? Theme.grayFill, size: 28)
                 VStack(alignment: .leading, spacing: 1) {
@@ -305,10 +350,19 @@ struct AccountList: View {
                         .caption().monospacedDigit()
                 }
                 Spacer()
-                if key < 10 { Text("⌘\(key)").caption() }
+                if key < 10 { Text("⌘\(key)").caption().opacity(isOver ? 0 : 1) }
             }
             .padding(.horizontal, 10).padding(.vertical, 8)
         }
+        .overlay(alignment: .trailing) {
+            if let account {
+                Menu { AccountActions(account: account, close: close) } label: { IconView(icon: .more).foregroundStyle(Theme.secondary).frame(width: 28, height: 28).contentShape(Rectangle()) }
+                    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().padding(.trailing, 6).opacity(isOver ? 1 : 0)
+                    .help("More for \(account.login)").accessibilityLabel("More for \(account.login)")
+            }
+        }
+        .onHover { over = $0 }
+        .contextMenu { if let account { AccountActions(account: account, close: close) } }
     }
 }
 
@@ -371,6 +425,7 @@ struct EventList: View {
 /// Shown when something fails while you are looking at something else.
 private struct FailureBanner: View {
     @Environment(DeckStore.self) private var store
+    @AppStorage("liveOpen") private var isLiveOpen = true
 
     var body: some View {
         if let event = store.banner {
@@ -395,7 +450,7 @@ private struct FailureBanner: View {
             .background(Theme.muted, in: RoundedRectangle(cornerRadius: 12))
             .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.border) }
             .shadow(color: .black.opacity(0.3), radius: 24, y: 12)
-            .padding(16).padding(.bottom, store.showsLive ? 0 : 196)
+            .padding(16).padding(.bottom, store.showsLive ? 0 : isLiveOpen ? 196 : 36)
             .transition(.move(edge: .bottom).combined(with: .opacity))
         }
     }

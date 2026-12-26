@@ -20,6 +20,7 @@ extension DeckStore {
         insights = saved.insights
         checkedAt = saved.checkedAt
         ignored = saved.ignored
+        pinned = saved.pinned ?? []
         // Shipdeck can add a license itself now. Look at these repositories again.
         for (id, found) in insights where found.contains(where: { $0.rule == "license" && $0.fix == nil }) { checkedAt[id] = nil }
         events = saved.events
@@ -58,6 +59,17 @@ extension DeckStore {
         return (account, wasHere)
     }
 
+    static let removing = "Its sign-in is deleted from this Mac. Nothing changes on GitHub, where you can also end Shipdeck’s access under Settings, Applications."
+
+    func askRemove(_ account: Account) {
+        let count = repos.values.filter { $0.accountID == account.id }.count
+        confirmation = Confirmation(
+            title: "Remove \(account.login) from Shipdeck?", message: Self.removing,
+            points: count == 0 ? [] : [count == 1 ? "1 repository leaves the list" : "\(count) repositories leave the list"],
+            reversal: "You can add the account again at any time.", button: "Remove"
+        ) { [weak self] in Motion.run(Motion.enter) { self?.remove(account) } }
+    }
+
     func remove(_ account: Account) {
         loops[account.id]?.cancel()
         loops[account.id] = nil
@@ -76,6 +88,7 @@ extension DeckStore {
             checkedAt[id] = nil
         }
         jobs = jobs.filter { key, _ in !gone.contains { key.hasPrefix($0 + "/runs/") } }
+        pinned.removeAll { gone.contains($0) }
         events.removeAll { gone.contains($0.repoID) }
         if let selectedRepo, gone.contains(selectedRepo) { self.selectedRepo = nil; selectedPull = nil }
         if scope == account.id { scope = nil }
@@ -358,7 +371,7 @@ extension DeckStore {
             if jobs.count > kept.count + 60 { jobs = kept }
             let copy = Saved(
                 accounts: accounts, scope: scope, repos: Array(repos.values), openPulls: openPulls, pastPulls: pastPulls, runs: runs, jobs: kept,
-                insights: insights, checkedAt: checkedAt, ignored: ignored, events: events, readAt: readAt, selectedRepo: selectedRepo, selectedPull: selectedPull
+                insights: insights, checkedAt: checkedAt, ignored: ignored, pinned: pinned, events: events, readAt: readAt, selectedRepo: selectedRepo, selectedPull: selectedPull
             )
             await Task.detached(priority: .utility) { copy.write() }.value
         }

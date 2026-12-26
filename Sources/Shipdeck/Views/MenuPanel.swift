@@ -240,6 +240,6 @@ private struct AccountSettings: View {
         .formStyle(.grouped)
         .confirmationDialog("Remove \(leaving?.login ?? "") from Shipdeck?", isPresented: Binding(get: { leaving != nil }, set: { if !$0 { leaving = nil } })) {
             Button("Remove", role: .destructive) { if let leaving { store.remove(leaving) } }
-        } message: { Text("Its sign-in is deleted from this Mac. Nothing changes on GitHub, where you can also end Shipdeck’s access under Settings, Applications.") }
+        } message: { Text(DeckStore.removing) }
     }
 }

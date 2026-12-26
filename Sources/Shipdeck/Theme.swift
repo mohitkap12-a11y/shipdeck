@@ -309,6 +309,10 @@ struct DeckButton: ButtonStyle {
     }
 }
 
+/// Shows what only a pointer brings out, for screenshots.
+private struct ShowsHover: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues { var showsHover: Bool { get { self[ShowsHover.self] } set { self[ShowsHover.self] = newValue } } }
+
 struct IconButton: View {
     let icon: Icon
     let help: String

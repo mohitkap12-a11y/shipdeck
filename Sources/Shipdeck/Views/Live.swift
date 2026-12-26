@@ -18,19 +18,27 @@ struct TimeScale {
 /// The strip under the panes. Running work grows toward the line that marks now.
 struct LiveStrip: View {
     @Environment(DeckStore.self) private var store
+    @AppStorage("liveOpen") private var isOpen = true
     private let rows = 5, rowHeight: CGFloat = 27
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                Text("Live").fontWeight(.semibold)
-                LiveSummary()
-                Spacer()
-                IconButton(icon: .expand, help: "Expand live view (⌘L)") { Motion.run(Motion.enter) { store.showsLive = true } }
+                Button { Motion.run(Motion.enter) { isOpen.toggle() } } label: {
+                    HStack(spacing: 10) {
+                        IconView(icon: .chevron, size: 14).foregroundStyle(Theme.secondary).rotationEffect(.degrees(isOpen ? 0 : -90))
+                        Text("Live").fontWeight(.semibold)
+                        LiveSummary()
+                        Spacer()
+                    }
+                    .frame(maxHeight: .infinity).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).help(isOpen ? "Collapse (⇧⌘L)" : "Expand (⇧⌘L)").accessibilityLabel(isOpen ? "Collapse live panel" : "Expand live panel")
+                IconButton(icon: .expand, help: "Open the full live view (⌘L)") { Motion.run(Motion.enter) { store.showsLive = true } }
             }
             .padding(.leading, 20).padding(.trailing, 12).frame(height: 36)
 
-            Ticking(isLive: !store.allLiveRuns.isEmpty) { now in
+            if isOpen { Ticking(isLive: !store.allLiveRuns.isEmpty) { now in
                 GeometryReader { g in
                     let scale = TimeScale(now: now, width: g.size.width)
                     ZStack(alignment: .topLeading) {
@@ -46,9 +54,9 @@ struct LiveStrip: View {
                     }
                 }
             }
-            .frame(height: CGFloat(rows) * rowHeight + 18).padding(.horizontal, 20).padding(.bottom, 10)
+            .frame(height: CGFloat(rows) * rowHeight + 18).padding(.horizontal, 20).padding(.bottom, 10).transition(.opacity) }
         }
-        .background(Theme.muted).hairline(.top)
+        .clipped().background(Theme.muted).hairline(.top)
     }
 
     private func isEmpty(_ now: Date) -> Bool { recent(now).isEmpty }

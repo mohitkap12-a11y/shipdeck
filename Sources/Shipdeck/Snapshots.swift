@@ -83,6 +83,23 @@ final class Snapshots {
                 await take("conflict-deleted-\(look)", window)
             }
 
+            UserDefaults.standard.set(false, forKey: "liveOpen")
+            for name in ["lamplight", "press-kit"] { if let repo = store.repos.values.first(where: { $0.name == name }) { store.togglePin(repo.id) } }
+            await pause(1)
+            await take("pinned-\(look)", window)
+            UserDefaults.standard.removeObject(forKey: "liveOpen")
+            for (name, view) in [("accounts", AnyView(AccountList(close: {}))), ("repo-hover", AnyView(HoveredList().frame(width: 264, height: 480)))] {
+                let small = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: false)
+                small.isReleasedWhenClosed = false
+                small.contentView = NSHostingView(rootView: view.environment(store).environment(\.showsHover, true).background(Theme.muted).foregroundStyle(Theme.text).font(.system(size: 13)))
+                small.setContentSize(small.contentView!.fittingSize)
+                small.orderFront(nil)
+                await pause(0.6)
+                await take("\(name)-\(look)", small)
+                small.close()
+            }
+            store.pinned = []
+
             store.showsLive = true
             await pause(0.8)
             await take("live-\(look)", window)
@@ -209,4 +226,9 @@ final class Snapshots {
         view.cacheDisplay(in: view.bounds, to: rep)
         return rep.representation(using: .png, properties: [:])
     }
+}
+
+private struct HoveredList: View {
+    @FocusState private var focused: Bool
+    var body: some View { RepoList(filterFocused: $focused) }
 }

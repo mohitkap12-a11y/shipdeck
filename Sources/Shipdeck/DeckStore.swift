@@ -53,6 +53,8 @@ final class DeckStore {
     var checkedAt: [Repo.ID: Date] = [:]
     var checking: Set<Repo.ID> = []
     var ignored: Set<Insight.ID> = []
+    /// Repositories kept at the top of the list, in this order.
+    var pinned: [Repo.ID] = []
     var events: [DeckEvent] = []
     var readAt: Date = .distantPast
 
@@ -152,6 +154,7 @@ final class DeckStore {
         insights = [:]
         checkedAt = [:]
         ignored = []
+        pinned = []
         events = []
         readAt = .distantPast
         scope = nil
@@ -204,8 +207,33 @@ final class DeckStore {
             let place = Dictionary(uniqueKeysWithValues: heldOrder.enumerated().map { ($1, $0) })
             list.sort { (place[$0.id] ?? -1) < (place[$1.id] ?? -1) }
         }
+        if !pinned.isEmpty {
+            let place = Dictionary(pinned.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
+            let top = list.filter { place[$0.id] != nil }.sorted { place[$0.id]! < place[$1.id]! }
+            list = top + list.filter { place[$0.id] == nil }
+        }
         let words = filter.trimmingCharacters(in: .whitespaces)
         return words.isEmpty ? list : list.filter { $0.fullName.localizedCaseInsensitiveContains(words) }
+    }
+
+    func isPinned(_ repo: Repo.ID) -> Bool { pinned.contains(repo) }
+
+    func togglePin(_ repo: Repo.ID) {
+        Motion.run(Motion.move) { if let at = pinned.firstIndex(of: repo) { pinned.remove(at: at) } else { pinned.append(repo) } }
+        save()
+    }
+
+    /// Swaps a pin with the one above or below it, skipping pins of accounts that are not shown.
+    func movePin(_ repo: Repo.ID, by step: Int) {
+        guard let other = pinNeighbour(repo, by: step), let a = pinned.firstIndex(of: repo), let b = pinned.firstIndex(of: other) else { return }
+        Motion.run(Motion.move) { pinned.swapAt(a, b) }
+        save()
+    }
+
+    func pinNeighbour(_ repo: Repo.ID, by step: Int) -> Repo.ID? {
+        let shown = pinned.filter { repos[$0].map(isInScope) ?? false }
+        guard let at = shown.firstIndex(of: repo), shown.indices.contains(at + step) else { return nil }
+        return shown[at + step]
     }
 
     func holdOrder(_ hold: Bool) {
