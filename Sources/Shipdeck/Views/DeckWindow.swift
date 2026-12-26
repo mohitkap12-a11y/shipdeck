@@ -208,7 +208,7 @@ private struct SyncStatus: View {
 
     var body: some View {
         let (text, color) = words
-        Button { if store.health.values.contains(.signedOut) { store.isAddingAccount = true } else { store.syncNow() } } label: {
+        Button { if let account = store.signedOut { store.signIn(account) } else { store.syncNow() } } label: {
             HStack(spacing: 6) {
                 Circle().fill(color).frame(width: 7, height: 7)
                 Text(text).font(.system(size: 12)).foregroundStyle(Theme.secondary)
@@ -221,7 +221,7 @@ private struct SyncStatus: View {
 
     private var words: (String, Color) {
         let all = store.accounts.compactMap { store.health[$0.id] }
-        if all.contains(.signedOut) { return ("Sign in again", Theme.red) }
+        if all.contains(where: \.needsSignIn) { return ("Sign in again", Theme.red) }
         if all.contains(.offline) { return ("Offline", Theme.amber) }
         for case .limited in all { return ("Paused by GitHub", Theme.amber) }
         for case .problem in all { return ("Sync problem", Theme.amber) }
@@ -236,12 +236,12 @@ private struct SyncStatus: View {
             case .ok(let date): return "\(account.login): checked \(Clock.ago(date, now: store.now))\(left)"
             case .offline: return "\(account.login): can’t reach GitHub. Trying again every few seconds."
             case .limited(let until): return "\(account.login): \(GitHubError.rateLimited(until: until).localizedDescription)"
-            case .signedOut: return "\(account.login): \(GitHubError.signedOut.localizedDescription)"
+            case .signedOut, .locked: return "\(account.login): \(DeckStore.why(store.health[account.id]))"
             case .problem(let why): return "\(account.login): \(why)"
             case .starting, nil: return "\(account.login): first sync"
             }
         }
-        return (lines + [store.health.values.contains(.signedOut) ? "Click to sign in" : "Click to sync now (⌘R)"]).joined(separator: "\n")
+        return (lines + [store.signedOut != nil ? "Click to sign in" : "Click to sync now (⌘R)"]).joined(separator: "\n")
     }
 }
 
@@ -301,7 +301,7 @@ struct AccountList: View {
                 Badge(text: account?.initials ?? "All", color: account.map { Theme.badge(for: $0.login) } ?? Theme.grayFill, size: 28)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(account?.login ?? "All accounts").fontWeight(.semibold)
-                    Text(store.health[account?.id ?? ""] == .signedOut ? "Signed out. Add it again." : "\(mine.count) \(mine.count == 1 ? "repository" : "repositories"), \(running == 0 ? "nothing" : "\(running)") running")
+                    Text(store.health[account?.id ?? ""]?.needsSignIn == true ? "Signed out" : "\(mine.count) \(mine.count == 1 ? "repository" : "repositories"), \(running == 0 ? "nothing" : "\(running)") running")
                         .caption().monospacedDigit()
                 }
                 Spacer()

@@ -10,7 +10,9 @@ final class DeckStore {
     enum Tab: Hashable { case open, past }
 
     enum Health: Equatable {
-        case starting, ok(Date), offline, limited(Date?), signedOut, problem(String)
+        case starting, ok(Date), offline, limited(Date?), signedOut, locked, problem(String)
+        /// `signedOut` is GitHub saying no. `locked` is the Keychain not handing over the sign-in.
+        var needsSignIn: Bool { self == .signedOut || self == .locked }
     }
 
     struct Confirmation: Identifiable {
@@ -28,6 +30,8 @@ final class DeckStore {
         let id = UUID()
         var text: String
         var retry: (() -> Void)?
+        /// Set when only a new sign-in helps.
+        var signIn: Account?
         static func == (a: Failure, b: Failure) -> Bool { a.id == b.id }
     }
 
@@ -79,6 +83,8 @@ final class DeckStore {
     var filter = ""
     let updates = Updates()
     var isAddingAccount = false
+    /// The account that the sign-in window is open for. nil adds a new one.
+    var signingIn: Account?
     var confirmation: Confirmation?
     var failure: Failure?
     var banner: DeckEvent?
@@ -102,6 +108,30 @@ final class DeckStore {
     @ObservationIgnored let notifier = Notifier()
 
     var now: Date { frozenNow ?? Date() }
+
+    // MARK: Signed out
+
+    var signedOut: Account? { accounts.first { health[$0.id]?.needsSignIn == true } }
+
+    func signedOut(_ repo: Repo?) -> Account? { repo.flatMap { repo in accounts.first { $0.id == repo.accountID && health[$0.id]?.needsSignIn == true } } }
+
+    func signIn(_ account: Account) {
+        failure = nil
+        signingIn = account
+        isAddingAccount = true
+    }
+
+    static func why(_ health: Health?) -> String {
+        health == .locked ? "Shipdeck can’t read this sign-in from your Mac’s Keychain. Sign in again to go on." : GitHubError.signedOut.localizedDescription
+    }
+
+    /// Says what went wrong. When the sign-in is the problem, trying again can't help, so it offers to sign in.
+    func fail(_ error: Error, _ repo: Repo, retry: (() -> Void)? = nil) {
+        if error as? GitHubError == .signedOut, health[repo.accountID]?.needsSignIn != true { health[repo.accountID] = .signedOut }
+        if error as? GitHubError == .signedOut, let account = signedOut(repo) {
+            failure = Failure(text: "\(account.login): \(Self.why(health[account.id]))", signIn: account)
+        } else { failure = Failure(text: error.localizedDescription, retry: retry) }
+    }
 
     /// Sample data goes as soon as a real account comes in.
     func leaveDemo() {

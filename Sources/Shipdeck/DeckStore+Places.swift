@@ -107,7 +107,7 @@ extension DeckStore {
                     shelf.issue[id] = hit.issue
                     push(.issue(repo.id, number))
                 }
-            } catch { failure = Failure(text: error.localizedDescription) }
+            } catch { fail(error, repo) }
         }
     }
 
@@ -120,7 +120,7 @@ extension DeckStore {
                 let hit = try await client.run(repo, number)
                 shelf.runs["run|\(id)"] = [hit]
                 push(.run(id))
-            } catch { failure = Failure(text: error.localizedDescription) }
+            } catch { fail(error, repo) }
         }
     }
 
@@ -170,7 +170,11 @@ extension DeckStore {
     func load<T: Equatable & Sendable>(
         _ slot: ReferenceWritableKeyPath<Shelf, [String: T]>, _ key: String, _ repo: Repo, once: Bool = false, _ work: @escaping @Sendable (GitHubClient) async throws -> T
     ) {
-        guard !isDemo, let client = clients[repo.accountID] else { return }
+        guard !isDemo else { return }
+        guard let client = clients[repo.accountID] else {
+            if signedOut(repo) != nil, shelf[keyPath: slot][key] == nil { shelf.problems[key] = Self.why(health[repo.accountID]) }
+            return
+        }
         if once, shelf[keyPath: slot][key] != nil { return }
         guard shelf.loading.insert(key).inserted else { return }
         Task {
@@ -181,6 +185,7 @@ extension DeckStore {
                 if shelf[keyPath: slot][key] != value { shelf[keyPath: slot][key] = value }
             } catch is CancellationError {
             } catch {
+                if error as? GitHubError == .signedOut { health[repo.accountID] = .signedOut }
                 shelf.problems[key] = error.localizedDescription
             }
         }

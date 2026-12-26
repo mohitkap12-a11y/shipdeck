@@ -20,6 +20,8 @@ extension DeckStore {
         insights = saved.insights
         checkedAt = saved.checkedAt
         ignored = saved.ignored
+        // Shipdeck can add a license itself now. Look at these repositories again.
+        for (id, found) in insights where found.contains(where: { $0.rule == "license" && $0.fix == nil }) { checkedAt[id] = nil }
         events = saved.events
         readAt = saved.readAt
         selectedRepo = saved.selectedRepo
@@ -29,7 +31,7 @@ extension DeckStore {
 
     func connect(_ account: Account) {
         loops[account.id]?.cancel()
-        guard let token = Vault.token(for: account) else { health[account.id] = .signedOut; return }
+        guard let token = Vault.token(for: account) else { clients[account.id] = nil; health[account.id] = .locked; return }
         let client = GitHubClient(host: account.host, token: token)
         clients[account.id] = client
         health[account.id] = .starting
@@ -42,11 +44,16 @@ extension DeckStore {
         let account = try await GitHubClient(host: host, token: token).me()
         try Vault.save(token, for: account)
         leaveDemo()
-        let wasHere = accounts.contains { $0.id == account.id } && health[account.id] != .signedOut
+        let wasHere = accounts.contains { $0.id == account.id } && health[account.id]?.needsSignIn != true
         if let at = accounts.firstIndex(where: { $0.id == account.id }) { accounts[at] = account } else { accounts.append(account) }
         connect(account)
         if accounts.count > 1 { scope = account.id }
         save()
+        // What failed for want of a sign-in loads now.
+        failure = nil
+        shelf.problems = [:]
+        refresh()
+        if section == .insights, let repo = currentRepo { Task { await checkInsights(repo) } }
         notifier.askIfNeeded()
         return (account, wasHere)
     }
@@ -284,7 +291,10 @@ extension DeckStore {
     // MARK: Insights
 
     func checkInsights(_ repo: Repo) async {
-        guard !isDemo, let client = clients[repo.accountID], checking.insert(repo.id).inserted else { return }
+        guard !isDemo else { return }
+        let isShown = selectedRepo == repo.id && section == .insights
+        guard let client = clients[repo.accountID] else { if isShown, signedOut(repo) != nil { fail(GitHubError.signedOut, repo) }; return }
+        guard checking.insert(repo.id).inserted else { return }
         defer { checking.remove(repo.id) }
         do {
             let found = InsightRules.check(repo, try await client.facts(repo))
@@ -292,7 +302,7 @@ extension DeckStore {
             checkedAt[repo.id] = Date()
             save()
         } catch let error as GitHubError {
-            if selectedRepo == repo.id, section == .insights { failure = Failure(text: error.localizedDescription) { [weak self] in Task { await self?.checkInsights(repo) } } }
+            if selectedRepo == repo.id, section == .insights { fail(error, repo) { [weak self] in Task { await self?.checkInsights(repo) } } }
         } catch {}
     }
 

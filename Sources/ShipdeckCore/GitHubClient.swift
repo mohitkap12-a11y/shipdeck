@@ -17,7 +17,7 @@ public enum GitHubError: Error, Equatable, LocalizedError, Sendable {
     public var errorDescription: String? {
         switch self {
         case .offline: "Can’t reach GitHub. Check your network; Shipdeck keeps trying."
-        case .signedOut: "GitHub no longer accepts this sign-in. Add the account again."
+        case .signedOut: "GitHub no longer accepts this sign-in. Sign in again to go on."
         case .rateLimited(let until):
             if let until { "GitHub’s request limit is used up until \(until.formatted(date: .omitted, time: .shortened))." }
             else { "GitHub asked Shipdeck to slow down. It retries in a minute." }
@@ -107,7 +107,7 @@ public actor GitHubClient {
 
         let (data, response) = try await perform(request)
         if response.statusCode == 304, let hit = cache[key] { return (hit.data, false) }
-        try check(response, data)
+        try await check(response, data)
         if let etag = response.value(forHTTPHeaderField: "ETag") {
             if cache.count > 800 { cache.removeAll() }
             if data.count < 2_000_000 { cache[key] = (etag, data) }
@@ -119,13 +119,13 @@ public actor GitHubClient {
     public func exists(_ path: String) async throws -> Bool {
         let (data, response) = try await perform(try makeRequest("GET", path))
         if response.statusCode == 404 { return false }
-        try check(response, data)
+        try await check(response, data)
         return true
     }
 
     public func text(_ path: String) async throws -> String {
         let (data, response) = try await perform(try makeRequest("GET", path))
-        try check(response, data)
+        try await check(response, data)
         return String(decoding: data, as: UTF8.self)
     }
 
@@ -139,7 +139,7 @@ public actor GitHubClient {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
         let (data, response) = try await perform(request)
-        try check(response, data)
+        try await check(response, data)
         return data
     }
 
@@ -151,7 +151,7 @@ public actor GitHubClient {
         decorate(&request)
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         let (data, response) = try await perform(request)
-        try check(response, data)
+        try await check(response, data)
 
         // GraphQL reports failures with status 200 and an `errors` list.
         struct Reply: Decodable { struct Failure: Decodable { var message: String }; var errors: [Failure]? }
@@ -216,13 +216,18 @@ public actor GitHubClient {
         rate = RateLimit(remaining: remaining, limit: limit, reset: Date(timeIntervalSince1970: reset))
     }
 
-    private func check(_ response: HTTPURLResponse, _ data: Data) throws {
+    private func check(_ response: HTTPURLResponse, _ data: Data) async throws {
         let code = response.statusCode
         if (200..<300).contains(code) { return }
         let message = Self.message(in: data)
 
         switch code {
-        case 401: throw GitHubError.signedOut
+        case 401:
+            // One refused request is not the end of a sign-in. Ask who we are before saying so.
+            if let me = try? await perform(makeRequest("GET", "/user")), me.1.statusCode == 200 {
+                throw GitHubError.rejected("GitHub refused this request, but your sign-in still works. Try again in a moment.")
+            }
+            throw GitHubError.signedOut
         case 403, 429:
             if let wait = response.value(forHTTPHeaderField: "Retry-After").flatMap(Double.init) {
                 pausedUntil = Date().addingTimeInterval(wait)

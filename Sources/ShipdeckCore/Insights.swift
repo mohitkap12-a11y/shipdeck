@@ -109,6 +109,7 @@ public enum Fix: Codable, Hashable, Sendable {
     case dependabotAlerts
     case pinActions([ActionUse])
     case addSecurityPolicy
+    case addLicense
     case limitCollaborator(login: String)
     case deleteMergedBranches
 
@@ -120,9 +121,21 @@ public enum Fix: Codable, Hashable, Sendable {
         case .deleteDeployKey: "Delete Deploy Key"
         case .secretProtection: "Turn On Protection"
         case .dependabotAlerts: "Turn On Alerts"
-        case .pinActions, .addSecurityPolicy: "Open Pull Request"
+        case .pinActions: "Open Pull Request"
+        case .addSecurityPolicy: "Add Security Policy"
+        case .addLicense: "Choose License"
         case .limitCollaborator: "Change to Write"
         case .deleteMergedBranches: "Turn On"
+        }
+    }
+
+    /// How the branches start that this fix puts its pull requests on.
+    public var branch: String? {
+        switch self {
+        case .pinActions: "shipdeck/pin-actions"
+        case .addSecurityPolicy: "shipdeck/security-policy"
+        case .addLicense: "shipdeck/license"
+        default: nil
         }
     }
 
@@ -135,6 +148,7 @@ public enum Fix: Codable, Hashable, Sendable {
         case .dependabotAlerts: "Turn on Dependabot alerts in \(repo)?"
         case .pinActions: "Open a pull request that pins actions in \(repo)?"
         case .addSecurityPolicy: "Open a pull request that adds a security policy to \(repo)?"
+        case .addLicense: "Open a pull request that adds a license to \(repo)?"
         case .limitCollaborator(let login): "Change \(login) from admin to write in \(repo)?"
         case .deleteMergedBranches: "Delete branches after merging in \(repo)?"
         }
@@ -147,7 +161,7 @@ public enum Fix: Codable, Hashable, Sendable {
         case .readOnlyToken: "Workflows that write without asking for permission will fail until they do. You can switch it back at any time."
         case .deleteDeployKey: "This can’t be undone. A machine that still uses the key loses access."
         case .secretProtection, .dependabotAlerts, .deleteMergedBranches: "You can turn it off at any time."
-        case .pinActions, .addSecurityPolicy: "Nothing changes on the default branch until you merge it."
+        case .pinActions, .addSecurityPolicy, .addLicense: "Nothing changes on the default branch until you merge it."
         case .limitCollaborator: "They can still push code, but not change settings. You can switch it back at any time."
         }
     }
@@ -354,7 +368,7 @@ public enum InsightRules {
         return Insight(
             rule: "policy", repoID: repo.id, severity: .minor, title: "No security policy", why: "People who find a problem have no private way to tell you.",
             guide: .bestPractices, fix: .addSecurityPolicy, changes: [.init("SECURITY.md", "Missing", "Added")],
-            note: "It points people to GitHub’s private vulnerability reporting. Edit the text in the pull request.", page: page(repo, "security/policy")
+            note: "It tells people how to report a problem in private. You can edit the text first.", page: page(repo, "security/policy")
         )
     }
 
@@ -364,8 +378,8 @@ public enum InsightRules {
         return Insight(
             rule: "license", repoID: repo.id, severity: .minor, title: "No license file",
             why: "Without one, other people have no right to use or change the code.", guide: .bestPractices,
-            steps: ["Open the repository on GitHub, then Add file, then Create new file.", "Name it LICENSE and press “Choose a license template”.", "Commit it to a branch and open a pull request."],
-            because: "Which license to use is your decision.", page: repo.webURL
+            fix: .addLicense, changes: [.init("LICENSE", "Missing", "Added")],
+            note: "Which license to use is your decision. Shipdeck shows what each one allows, then opens the pull request.", page: repo.webURL
         )
     }
 

@@ -23,6 +23,8 @@ final class Shelf {
     var runs: [String: [WorkflowRun]] = [:]
     var logs: [String: [LogLine]] = [:]
     var artifacts: [String: [Artifact]] = [:]
+    var licenses: [String: [License]] = [:]
+    var license: [String: License] = [:]
     var plans: [String: MergePlan] = [:]
     /// Decisions on conflicts, by pull request.
     var merges: [String: MergeSession] = [:]
@@ -83,7 +85,7 @@ enum PullTab: String, CaseIterable, Identifiable {
 
 /// What a sheet is writing.
 enum Compose: Identifiable {
-    case pull, issue, release, workflow, review(PullRequest)
+    case pull, issue, release, workflow, review(PullRequest), license(Repo), policy(Repo)
     case text(title: String, text: String, button: String, save: (String) -> Void)
     var id: String {
         switch self {
@@ -91,6 +93,8 @@ enum Compose: Identifiable {
         case .issue: "issue"
         case .release: "release"
         case .workflow: "workflow"
+        case .license(let repo): "license \(repo.id)"
+        case .policy(let repo): "policy \(repo.id)"
         case .review(let p): "review \(p.id)"
         case .text(let title, _, _, _): "text \(title)"
         }

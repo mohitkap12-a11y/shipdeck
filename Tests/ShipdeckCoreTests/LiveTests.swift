@@ -23,6 +23,17 @@ final class LiveTests: XCTestCase {
         print("LIVE GitHub gives codes for \(id)")
     }
 
+    func testLicenses() async throws {
+        let c = try client(), all = try await c.licenses()
+        XCTAssertEqual(all.prefix(3).map(\.key), ["mit", "apache-2.0", "gpl-3.0"])
+        for item in all {
+            let full = try await c.license(item.key), text = full.text(year: "2026", holder: "Ada")
+            XCTAssertNotNil(text)
+            let tags = ((full.permissions ?? []) + (full.conditions ?? []) + (full.limitations ?? [])).filter { License.words($0).first?.isUppercase != true }
+            print("LIVE license \(item.key) names holder: \(full.namesHolder), unknown tags: \(tags), left open: \(Set((text ?? "").components(separatedBy: "[").dropFirst().map { $0.components(separatedBy: "]")[0] }.filter { $0.count < 30 }))")
+        }
+    }
+
     func testPullRequestPages() async throws {
         let c = try client(), r = repo("cli", "cli", "trunk")
         var words = 0, lineTalks = 0

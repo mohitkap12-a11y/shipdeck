@@ -279,7 +279,7 @@ struct Waiting: View {
         VStack(spacing: 12) {
             if let problem = store.shelf.problems[key] {
                 Text(problem).foregroundStyle(Theme.secondary).multilineTextAlignment(.center)
-                Button("Try Again", action: retry).buttonStyle(DeckButton())
+                if let account = store.signedOut(store.currentRepo) { Button("Sign In…") { store.signIn(account) }.buttonStyle(DeckButton(kind: .go)) } else { Button("Try Again", action: retry).buttonStyle(DeckButton()) }
             } else if store.isDemo { Text("Not part of the sample data.").foregroundStyle(Theme.secondary) } else { ProgressView().controlSize(.small) }
         }
         .padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)

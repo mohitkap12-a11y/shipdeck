@@ -13,7 +13,9 @@ enum Vault {
         item[kSecValueData] = Data(token.utf8)
         item[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlock
         item[kSecAttrLabel] = "Shipdeck: \(account.login)"
-        let status = SecItemAdd(item as CFDictionary, nil)
+        var status = SecItemAdd(item as CFDictionary, nil)
+        // An item that another build of Shipdeck made may refuse to be deleted, but still take a new value.
+        if status == errSecDuplicateItem { status = SecItemUpdate(query as CFDictionary, [kSecValueData: Data(token.utf8)] as CFDictionary) }
         guard status == errSecSuccess else { throw GitHubError.rejected("The Keychain would not save this sign-in (\(status)).") }
     }
 

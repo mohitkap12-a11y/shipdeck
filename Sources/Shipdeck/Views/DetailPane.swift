@@ -75,7 +75,8 @@ private struct FailureLine: View {
             IconView(icon: .alert).foregroundStyle(Theme.red)
             Text(failure.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
             Spacer()
-            if let retry = failure.retry { Button("Try Again") { store.failure = nil; retry() }.buttonStyle(DeckButton()) }
+            if let account = failure.signIn { Button("Sign In…") { store.signIn(account) }.buttonStyle(DeckButton(kind: .go)) }
+            else if let retry = failure.retry { Button("Try Again") { store.failure = nil; retry() }.buttonStyle(DeckButton()) }
             IconButton(icon: .close, help: "Dismiss") { store.failure = nil }
         }
         .padding(.leading, 24).padding(.trailing, 12).padding(.vertical, 8).background(Theme.redWash).hairline(.bottom)
@@ -512,10 +513,14 @@ private struct InsightDetail: View {
                 }
                 if let note = insight.note { Text(note).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true).padding(.top, 14) }
 
+                if let pull = store.pull(for: insight) { Text("Pull request #\(String(pull.number)) does this. Merge it to finish.").fontWeight(.medium).padding(.top, 14) }
+
                 HStack(spacing: 8) {
                     if let fix = insight.fix {
                         let busy = store.isPending("fix|\(insight.id)")
-                        Button(busy ? "Working…" : "\(fix.action)…") { store.askFix(insight) }.buttonStyle(DeckButton(kind: fix.isDestructive ? .risk : .go)).disabled(busy)
+                        if let pull = store.pull(for: insight) {
+                            Button("Open #\(String(pull.number))") { store.open(pull) }.buttonStyle(DeckButton(kind: .go)).help("This pull request already adds it. Merge it to finish.")
+                        } else { Button(busy ? "Working…" : "\(fix.action)…") { store.askFix(insight) }.buttonStyle(DeckButton(kind: fix.isDestructive ? .risk : .go)).disabled(busy) }
                     } else {
                         Button("Open Settings on GitHub") { NSWorkspace.shared.open(insight.page) }.buttonStyle(DeckButton(kind: .go))
                         let busy = store.checking.contains(insight.repoID)

@@ -10,6 +10,7 @@ The first release. All your GitHub accounts, live in one window.
 
 ### New
 - **One list for every account.** Repositories sort themselves by latest activity, and the ones with running builds stay on top.
+- **Missing files, added for you.** Choose a license or edit the security policy, and Shipdeck opens the pull request.
 - **Sign in on GitHub.** Enter a short code on github.com and you are in. Shipdeck never sees your password.
 - **Pull requests, start to finish.** Read the description and the conversation as on GitHub, go through the changed files with every changed word highlighted, comment on a line, review, merge, revert or close.
 - **Conflicts, solved in the app.** See both versions side by side with the exact words that differ, pick one, take both or write your own, and commit the merge.

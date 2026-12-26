@@ -12,6 +12,8 @@ struct ComposeSheet: View {
             case .issue: NewIssue()
             case .release: NewRelease()
             case .workflow: StartWorkflow()
+            case .license(let repo): LicenseSheet(repo: repo)
+            case .policy(let repo): PolicySheet(repo: repo)
             case .review(let pull): ReviewSheet(pull: pull)
             case .text(let title, let text, let button, let save): TextSheet(title: title, text: text, button: button, save: save)
             }
@@ -208,5 +210,120 @@ private struct ReviewSheet: View {
             if mine { Text("This is your own pull request, so GitHub takes comments only.").foregroundStyle(Theme.secondary) }
             if !drafts.isEmpty { Text(drafts.count == 1 ? "1 line comment is sent with it." : "\(drafts.count) line comments are sent with it.").foregroundStyle(Theme.secondary) }
         } extra: { EmptyView() }
+    }
+}
+
+// MARK: - Files a repository should have
+
+private struct LicenseSheet: View {
+    @Environment(DeckStore.self) private var store
+    let repo: Repo
+    @State private var picked: String? = AppInfo.isSnapshot ? "mit" : nil
+    @State private var holder = ""
+    @State private var year = String(Calendar.current.component(.year, from: Date()))
+
+    private var account: Account? { store.accounts.first { $0.id == repo.accountID } }
+    private var listKey: String { "licenses|\(repo.accountID)" }
+    private func key(_ license: String) -> String { "license|\(repo.accountID)|\(license)" }
+
+    var body: some View {
+        let license = picked.flatMap { store.shelf.license[key($0)] }
+        let named = license?.namesHolder == true
+        Frame(title: "Add a license to \(repo.name)", button: "Open Pull Request", isReady: license?.body != nil && (!named || !holder.trimmingCharacters(in: .whitespaces).isEmpty)) {
+            if let license { store.addLicense(license, to: repo, year: year, holder: holder.trimmingCharacters(in: .whitespaces)) }
+        } content: {
+            HStack(spacing: 0) {
+                list.frame(width: 220)
+                Rectangle().fill(Theme.border).frame(width: 1)
+                Group {
+                    if let license { detail(license) } else if let picked { Waiting(key: key(picked)) { read(picked) } } else {
+                        Text("Pick a license to see what it allows.").foregroundStyle(Theme.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .frame(height: 400).background(Theme.canvas).clipShape(RoundedRectangle(cornerRadius: 8)).overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.border) }
+        } extra: {
+            Text("Nothing changes on \(repo.defaultBranch) until you merge it.").foregroundStyle(Theme.secondary)
+        }
+        .onAppear {
+            holder = repo.ownerIsOrg ? repo.owner : account?.name ?? repo.owner
+            store.load(\.licenses, listKey, repo, once: true) { try await $0.licenses() }
+        }
+        .onChange(of: picked) { _, key in if let key { read(key) } }
+    }
+
+    private func read(_ license: String) { store.load(\.license, key(license), repo, once: true) { try await $0.license(license) } }
+
+    @ViewBuilder private var list: some View {
+        if let all = store.shelf.licenses[listKey] {
+            ScrollView {
+                VStack(spacing: 1) {
+                    ForEach(all) { item in
+                        RowButton(isSelected: picked == item.key) { picked = item.key } label: {
+                            Text(item.name).lineLimit(2).multilineTextAlignment(.leading).padding(.horizontal, 10).padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                }
+                .padding(6)
+            }
+        } else { Waiting(key: listKey) { store.load(\.licenses, listKey, repo) { try await $0.licenses() } } }
+    }
+
+    private func detail(_ license: License) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                if let about = license.description { Text(about.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)).fixedSize(horizontal: false, vertical: true) }
+                HStack(alignment: .top, spacing: 14) {
+                    tags("People may", license.permissions)
+                    tags("They must", license.conditions)
+                    tags("Not included", license.limitations)
+                }
+                if license.namesHolder {
+                    HStack(spacing: 8) {
+                        Text("Copyright").foregroundStyle(Theme.secondary)
+                        Line(prompt: "Year", text: $year).frame(width: 64)
+                        Line(prompt: "Your name or company", text: $holder)
+                    }
+                }
+                Text(license.text(year: year, holder: holder) ?? "").font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.secondary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func tags(_ title: String, _ all: [String]?) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).fontWeight(.medium)
+            ForEach(all ?? [], id: \.self) { Text(License.words($0)).font(.system(size: 12)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true) }
+            if all?.isEmpty != false { Text("Nothing").font(.system(size: 12)).foregroundStyle(Theme.secondary) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private struct PolicySheet: View {
+    @Environment(DeckStore.self) private var store
+    let repo: Repo
+    @State private var text = ""
+    @State private var turnsOn = true
+
+    var body: some View {
+        Frame(title: "Add a security policy to \(repo.name)", button: "Open Pull Request", isReady: !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
+            store.addPolicy(text.hasSuffix("\n") ? text : text + "\n", to: repo, turnOnReports: turnsOn)
+        } content: {
+            TextEditor(text: $text).font(.system(size: 12, design: .monospaced)).scrollContentBackground(.hidden).padding(8).frame(height: 240)
+                .background(Theme.canvas, in: RoundedRectangle(cornerRadius: 8)).overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.border) }
+            Toggle(isOn: $turnsOn) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Turn on private vulnerability reporting")
+                    Text("Changes a repository setting right away, so the link in the policy works. You can turn it off in the repository’s settings.").foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .toggleStyle(.checkbox)
+        } extra: {
+            Text("The file waits in the pull request until you merge it.").foregroundStyle(Theme.secondary)
+        }
+        .onAppear { if text.isEmpty { text = GitHubClient.securityPolicy(for: repo) } }
     }
 }

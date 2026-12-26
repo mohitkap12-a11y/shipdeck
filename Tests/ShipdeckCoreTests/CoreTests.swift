@@ -308,6 +308,66 @@ final class InsightTests: XCTestCase {
     }
 }
 
+final class MissingFilesTests: XCTestCase {
+    private func hub() -> FakeGitHub {
+        let hub = FakeGitHub()
+        hub.on("GET", "/repos/me/demo/git/ref/heads/main", .init(body: #"{"object":{"sha":"1234567890"}}"#))
+        hub.on("POST", "/repos/me/demo/git/refs", .init(status: 201))
+        hub.on("PUT", "/repos/me/demo/contents/LICENSE", .init(status: 201))
+        hub.on("PUT", "/repos/me/demo/contents/SECURITY.md", .init(status: 201))
+        hub.on("POST", "/repos/me/demo/pulls", .init(status: 201, body: #"{"html_url":"https://github.com/me/demo/pull/7"}"#))
+        return hub
+    }
+
+    private func sent(_ hub: FakeGitHub, _ path: String) throws -> [String: Any] {
+        let request = try XCTUnwrap(hub.requests.last { $0.url!.path == path && $0.httpMethod != "GET" })
+        return try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(request.httpBody)) as? [String: Any])
+    }
+
+    func testLicenseCarriesYearAndName() async throws {
+        let hub = hub(), client = GitHubClient(token: "t", transport: hub)
+        let mit = License(key: "mit", name: "MIT License", body: "MIT License\n\nCopyright (c) [year] [fullname]")
+        let url = try await client.addLicense(mit, to: repo(), year: "2026", holder: "Zoë Ray")
+        XCTAssertEqual(url?.absoluteString, "https://github.com/me/demo/pull/7")
+        let file = try sent(hub, "/repos/me/demo/contents/LICENSE")
+        XCTAssertEqual(String(decoding: Data(base64Encoded: file["content"] as! String)!, as: UTF8.self), "MIT License\n\nCopyright (c) 2026 Zoë Ray\n")
+        XCTAssertEqual(file["branch"] as? String, "shipdeck/license-1234567")
+        XCTAssertEqual(try sent(hub, "/repos/me/demo/pulls")["title"] as? String, "Add the MIT License")
+    }
+
+    func testPolicyTurnsOnReportsAndSurvivesARefusal() async throws {
+        for (status, words) in [(204, "is on"), (403, "Turn on private")] {
+            let hub = hub(), client = GitHubClient(token: "t", transport: hub)
+            hub.on("PUT", "/repos/me/demo/private-vulnerability-reporting", .init(status: status, body: status == 204 ? "" : #"{"message":"No"}"#))
+            _ = try await client.addPolicy(to: repo(), text: "Mine\n", turnOnReports: true)
+            XCTAssertTrue((try sent(hub, "/repos/me/demo/pulls")["body"] as! String).contains(words))
+        }
+        let hub = hub(), client = GitHubClient(token: "t", transport: hub)
+        _ = try await client.addPolicy(to: repo(), text: "Mine\n", turnOnReports: false)
+        XCTAssertFalse(hub.requests.contains { $0.url!.path.hasSuffix("private-vulnerability-reporting") })
+    }
+
+    func testASecondTryFindsThePullRequest() async throws {
+        let hub = FakeGitHub(), client = GitHubClient(token: "t", transport: hub)
+        hub.on("GET", "/repos/me/demo/git/ref/heads/main", .init(body: #"{"object":{"sha":"1234567890"}}"#))
+        hub.on("POST", "/repos/me/demo/git/refs", .init(status: 422, body: #"{"message":"Reference already exists"}"#))
+        hub.on("GET", "/repos/me/demo/pulls", .init(body: #"[{"html_url":"https://github.com/me/demo/pull/3"}]"#))
+        let url = try await client.addPolicy(to: repo(), text: "Mine\n", turnOnReports: false)
+        XCTAssertEqual(url?.absoluteString, "https://github.com/me/demo/pull/3")
+        XCTAssertFalse(hub.requests.contains { $0.httpMethod == "DELETE" })
+    }
+
+    func testOneRefusalIsNotSignedOut() async throws {
+        let hub = FakeGitHub(), client = GitHubClient(token: "t", transport: hub)
+        hub.on("GET", "/repos/me/demo", .init(status: 401, body: #"{"message":"Requires authentication"}"#))
+        hub.on("GET", "/user", .init(body: #"{"login":"me"}"#))
+        do { _ = try await client.text("/repos/me/demo"); XCTFail("Should have failed") } catch GitHubError.rejected {}
+        hub.on("GET", "/user", .init(status: 401))
+        _ = try? await client.text("/repos/me/demo")
+        do { _ = try await client.text("/repos/me/demo"); XCTFail("Should have failed") } catch GitHubError.signedOut {}
+    }
+}
+
 final class DeviceFlowTests: XCTestCase {
     func testWaitsUntilApproved() async throws {
         let hub = FakeGitHub()

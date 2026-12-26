@@ -23,7 +23,7 @@ extension DeckStore {
                 Motion.run(Motion.enter, demo)
                 return
             }
-            guard let client = clients[repo.accountID] else { failure = Failure(text: GitHubError.signedOut.localizedDescription); return }
+            guard let client = clients[repo.accountID] else { fail(GitHubError.signedOut, repo); return }
             do {
                 try await work(client)
                 await after?()
@@ -31,7 +31,7 @@ extension DeckStore {
                 try? await check(repo, client)
             } catch is CancellationError {
             } catch {
-                failure = Failure(text: error.localizedDescription) { [weak self] in self?.perform(key, repo, work, demo: demo, after: after) }
+                fail(error, repo) { [weak self] in self?.perform(key, repo, work, demo: demo, after: after) }
             }
         }
     }
@@ -119,6 +119,8 @@ extension DeckStore {
 
     func askFix(_ insight: Insight) {
         guard let fix = insight.fix, let repo = repos[insight.repoID] else { return }
+        if fix == .addLicense { compose = .license(repo); return }
+        if fix == .addSecurityPolicy { compose = .policy(repo); return }
         confirmation = Confirmation(
             title: fix.question(repo: repo.name), message: "Shipdeck will change this on GitHub:",
             points: insight.changes.map { $0.to == "Deleted" ? "\($0.what) will be deleted" : "\($0.what): \($0.from) → \($0.to)" },
@@ -129,6 +131,26 @@ extension DeckStore {
                 if let url = try await client.apply(fix, to: repo) { await MainActor.run { [weak self] in _ = self?.follow(url) } }
             }, demo: { [weak self] in self?.insights[repo.id]?.removeAll { $0.id == insight.id } }, after: { [weak self] in await self?.checkInsights(repo) })
         }
+    }
+
+    /// The pull request that already carries this fix.
+    func pull(for insight: Insight) -> PullRequest? {
+        guard let branch = insight.fix?.branch else { return nil }
+        return openPulls[insight.repoID]?.first { $0.branch.hasPrefix(branch) }
+    }
+
+    func addLicense(_ license: License, to repo: Repo, year: String, holder: String) {
+        addFile("license", repo) { try await $0.addLicense(license, to: repo, year: year, holder: holder) }
+    }
+
+    func addPolicy(_ text: String, to repo: Repo, turnOnReports: Bool) {
+        addFile("policy", repo) { try await $0.addPolicy(to: repo, text: text, turnOnReports: turnOnReports) }
+    }
+
+    private func addFile(_ rule: String, _ repo: Repo, _ work: @escaping (GitHubClient) async throws -> URL?) {
+        perform("fix|\(repo.id)|\(rule)", repo, { client in
+            if let url = try await work(client) { await MainActor.run { [weak self] in _ = self?.follow(url) } }
+        }, demo: { [weak self] in self?.insights[repo.id]?.removeAll { $0.rule == rule } }, after: { [weak self] in await self?.checkInsights(repo) })
     }
 
     func ignore(_ insight: Insight) {

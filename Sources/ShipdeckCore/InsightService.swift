@@ -141,11 +141,9 @@ extension GitHubClient {
         case .pinActions(let uses):
             return try await openPinPull(repo, uses)
         case .addSecurityPolicy:
-            return try await openPull(
-                repo, branch: "shipdeck/security-policy", title: "Add a security policy",
-                body: "Tells people how to report a problem in private.\n\nTurn on private vulnerability reporting under Settings, then Advanced Security, so the link works.",
-                files: ["SECURITY.md": (Self.securityPolicy(for: repo), nil)]
-            )
+            return try await addPolicy(to: repo, text: Self.securityPolicy(for: repo), turnOnReports: false)
+        case .addLicense:
+            throw GitHubError.rejected("Choose a license first.")
         }
         return nil
     }
@@ -166,7 +164,31 @@ extension GitHubClient {
         ])
     }
 
-    static func securityPolicy(for repo: Repo) -> String {
+    /// Opens a pull request with SECURITY.md, and turns on the private reports it points to.
+    public func addPolicy(to repo: Repo, text: String, turnOnReports: Bool) async throws -> URL? {
+        var isOn = false
+        if turnOnReports {
+            // An organization or an older GitHub server may not allow it. The policy is still worth having.
+            isOn = try await optional { try await self.send("PUT", "\(repo.path)/private-vulnerability-reporting") } != nil
+        }
+        return try await openPull(
+            repo, branch: Fix.addSecurityPolicy.branch!, title: "Add a security policy",
+            body: "Tells people how to report a problem in private.\n\n" + (isOn ? "Private vulnerability reporting is on, so reports reach you through the Security tab." : "Turn on private vulnerability reporting under Settings, then Advanced Security, so the link works."),
+            files: ["SECURITY.md": (text, nil)]
+        )
+    }
+
+    public func licenses() async throws -> [License] { License.sorted(try await get("/licenses", query: ["per_page": "100"], as: [License].self).value) }
+    public func license(_ key: String) async throws -> License { try await get("/licenses/\(escaped(key))", as: License.self).value }
+
+    public func addLicense(_ license: License, to repo: Repo, year: String, holder: String) async throws -> URL? {
+        guard let text = license.text(year: year, holder: holder) else { throw GitHubError.unreadable }
+        return try await openPull(
+            repo, branch: Fix.addLicense.branch!, title: "Add the \(license.name)", body: "Says what other people may do with this code. Text from GitHub’s license templates.", files: ["LICENSE": (text, nil)]
+        )
+    }
+
+    public static func securityPolicy(for repo: Repo) -> String {
         """
         # Security policy
 
@@ -205,8 +227,15 @@ extension GitHubClient {
     private func openPull(_ repo: Repo, branch: String, title: String, body: String, files: [String: (String, String?)]) async throws -> URL? {
         struct Ref: Decodable, Sendable { struct Object: Decodable, Sendable { var sha: String }; var object: Object }
         let head = try await get("\(repo.path)/git/ref/heads/\(escaped(repo.defaultBranch))", as: Ref.self).value.object.sha
-        let name = "\(branch)-\(head.prefix(7))"
-        try await send("POST", "\(repo.path)/git/refs", body: .object(["ref": .string("refs/heads/\(name)"), "sha": .string(head)]))
+        var name = "\(branch)-\(head.prefix(7))"
+        func start() async throws { try await send("POST", "\(repo.path)/git/refs", body: .object(["ref": .string("refs/heads/\(name)"), "sha": .string(head)])) }
+        do { try await start() } catch GitHubError.rejected {
+            // The branch is there from an earlier try. Show its pull request, or start on a fresh branch.
+            struct Open: Decodable, Sendable { var htmlUrl: URL }
+            if let open = try await get("\(repo.path)/pulls", query: ["head": "\(repo.owner):\(name)", "state": "open"], as: [Open].self).value.first { return open.htmlUrl }
+            name += "-\(Int.random(in: 1000...9999))"
+            try await start()
+        }
         do {
             for (path, content) in files.sorted(by: { $0.key < $1.key }) {
                 var fields: [String: JSON] = [

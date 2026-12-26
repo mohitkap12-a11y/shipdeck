@@ -229,6 +229,7 @@ private struct AccountSettings: View {
                         if let page = AppInfo.accessPage, Vault.isSignIn(account) {
                             Button("Access…") { NSWorkspace.shared.open(page) }.help("Opens GitHub, where you ask an organization to let Shipdeck in, or end its access")
                         }
+                        if store.health[account.id]?.needsSignIn == true { Button("Sign In…") { openWindow(id: "main"); store.signIn(account) } }
                         Button("Remove…") { leaving = account }
                     }
                 }

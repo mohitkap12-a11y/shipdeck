@@ -58,12 +58,14 @@ struct AddAccountSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Add a GitHub account").font(.system(size: 16, weight: .semibold)).padding(.bottom, 4)
+            Text(store.signingIn.map { "Sign in to \($0.login) again" } ?? "Add a GitHub account").font(.system(size: 16, weight: .semibold)).padding(.bottom, 4)
             if way == .code { codeWay } else { tokenWay }
         }
         .padding(24).frame(width: 480)
         .background(Theme.muted).foregroundStyle(Theme.text).font(.system(size: 13))
         .onExitCommand { dismiss() }
+        .onAppear { if let again = store.signingIn, again.host != "github.com" { way = .token; host = again.host } }
+        .onDisappear { store.signingIn = nil }
         .task(id: "\(way)\(attempt)") { if AppInfo.isSnapshot { phase = .code(Self.sample) } else if way == .code { await runCode() } }
     }
 
@@ -105,7 +107,9 @@ struct AddAccountSheet: View {
         }
         .foregroundStyle(Theme.secondary).padding(.top, 14).padding(.bottom, 18)
 
-        if !store.accounts.isEmpty, !store.isDemo || AppInfo.isSnapshot {
+        if let again = store.signingIn {
+            Text("If GitHub asks which account to use, pick \(again.login).").foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true).padding(.bottom, 16)
+        } else if !store.accounts.isEmpty, !store.isDemo || AppInfo.isSnapshot {
             Text("To add another account, pick it when GitHub asks which one to use.").foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true).padding(.bottom, 16)
         }
         access

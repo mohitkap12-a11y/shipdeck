@@ -79,10 +79,16 @@ enum SampleData {
         found(field) { $0.pushProtection = false; $0.secretScanning = false }
         found(kiln) { $0.actions = [.init(file: "ci.yml", action: "dtolnay/rust-toolchain", ref: "stable"), .init(file: "release.yml", action: "softprops/action-gh-release", ref: "v2")] }
         found(press) { $0.dependabotAlerts = false }
-        found(lamp) { $0.files = ["readme.md", "security.md"]; $0.deletesMergedBranches = false }
+        found(lamp) { $0.files = ["readme.md"]; $0.deletesMergedBranches = false }
         found(site) { $0.orgRequiresTwoFactor = false }
 
         fillShelf(store, now: now, wake: wake, resize: resize, tide: tide, kiln: kiln)
+        store.shelf.licenses["licenses|\(me.id)"] = [License(key: "mit", name: "MIT License"), License(key: "apache-2.0", name: "Apache License 2.0"), License(key: "gpl-3.0", name: "GNU General Public License v3.0"), License(key: "mpl-2.0", name: "Mozilla Public License 2.0"), License(key: "unlicense", name: "The Unlicense")]
+        store.shelf.license["license|\(me.id)|mit"] = License(
+            key: "mit", name: "MIT License", description: "A short license that lets people do almost anything with the code, as long as they keep the copyright line.",
+            permissions: ["commercial-use", "modifications", "distribution", "private-use"], conditions: ["include-copyright"], limitations: ["liability", "warranty"],
+            body: "MIT License\n\nCopyright (c) [year] [fullname]\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software…\n"
+        )
         store.selectedRepo = tide.id
         store.selectedPull = wake.id
     }

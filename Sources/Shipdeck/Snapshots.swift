@@ -96,6 +96,23 @@ final class Snapshots {
             await pause(0.6)
             await take("insight-manual-\(look)", window)
             store.scope = store.accounts.first?.id
+            if let missing = store.visibleInsights.first(where: { $0.rule == "license" }), let repo = store.repos[missing.repoID], let account = store.accounts.first {
+                store.selectedInsight = missing.id
+                store.failure = DeckStore.Failure(text: "\(account.login): \(DeckStore.why(.signedOut))", signIn: account)
+                await pause(0.6)
+                await take("signed-out-\(look)", window)
+                store.failure = nil
+                store.compose = .license(repo)
+                await pause(1)
+                await take("license-\(look)", window)
+                store.compose = nil
+                await pause(0.8)
+                store.compose = .policy(repo)
+                await pause(1)
+                await take("policy-\(look)", window)
+                store.compose = nil
+                await pause(0.8)
+            }
 
             if let risky = store.repos.values.flatMap({ store.insights[$0.id] ?? [] }).first(where: { $0.fix?.isDestructive == true }) { store.askFix(risky) }
             await pause(1.2)
