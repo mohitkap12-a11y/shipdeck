@@ -63,7 +63,8 @@ jobs:
       contents: write # only to replace the `builds` branch
     steps:
       - uses: actions/checkout@v7
-      - run: scripts/build-app.sh
+      # The number of the version in the works, so macOS opens a test build rather than the released copy beside it.
+      - run: VERSION="$(python3 scripts/changelog.py latest)-dev" scripts/build-app.sh
       - name: Screenshots
         run: |
           defaults write -g AppleShowScrollBars -string WhenScrolling
