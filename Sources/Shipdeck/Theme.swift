@@ -32,6 +32,7 @@ enum Theme {
     static let codeKeyword = color(0xCF222E, 0xFF7B72)
     static let codeString = color(0x0A3069, 0xA5D6FF)
     static let purple = color(0x8250DF, 0xAB7DF8)
+    static let teal = color(0x0B7F86, 0x39C5CF)
     static let purpleFill = color(0x8250DF, 0x8250DF)
     static let grayFill = color(0x59636E, 0x59636E)
 

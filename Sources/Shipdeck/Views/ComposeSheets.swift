@@ -14,6 +14,7 @@ struct ComposeSheet: View {
             case .workflow: StartWorkflow()
             case .license(let repo): LicenseSheet(repo: repo)
             case .policy(let repo): PolicySheet(repo: repo)
+            case .recap(let period): RecapSheet(period: period)
             case .review(let pull): ReviewSheet(pull: pull)
             case .text(let title, let text, let button, let save): TextSheet(title: title, text: text, button: button, save: save)
             }

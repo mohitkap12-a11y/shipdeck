@@ -58,7 +58,7 @@ struct Saved: Codable {
     var selectedRepo: String?
     var selectedPull: String?
 
-    private static var file: URL {
+    static var file: URL {
         let folder = URL.applicationSupportDirectory.appending(path: "Shipdeck", directoryHint: .isDirectory)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         return folder.appending(path: "state.json")

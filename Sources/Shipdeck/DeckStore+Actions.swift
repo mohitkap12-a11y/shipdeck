@@ -29,6 +29,7 @@ extension DeckStore {
                 await after?()
                 nextCheck[repo.id] = .distantPast
                 nextNeeds[repo.accountID] = nil
+                nextShipped[repo.accountID] = nil
                 try? await check(repo, client)
             } catch is CancellationError {
             } catch {

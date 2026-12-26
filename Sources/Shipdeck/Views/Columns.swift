@@ -25,6 +25,18 @@ struct RepoList: View {
             .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(filterFocused.wrappedValue ? Theme.accent : Theme.border) }
             .padding(12)
 
+            RowButton(isSelected: store.overview == .shipped) { store.showShipped() } label: {
+                HStack(spacing: 10) {
+                    IconView(icon: .rocket).foregroundStyle(Theme.secondary)
+                    Text("Shipped").fontWeight(.semibold)
+                    Spacer()
+                    let today = Calendar.current.startOfDay(for: store.now), merged = Set(store.accounts.filter { store.scope == nil || store.scope == $0.id }.flatMap { store.shipped[$0.id]?.pulls ?? [] }.filter { $0.mergedAt >= today }.map(\.id)).count
+                    if merged > 0 { Text("\(merged) today").caption().monospacedDigit() }
+                }
+                .padding(.horizontal, 12).frame(height: 36)
+            }
+            .padding(.horizontal, 8)
+
             let waiting = store.needed.count
             RowButton(isSelected: store.overview == .needs) { store.showNeeds() } label: {
                 HStack(spacing: 10) {

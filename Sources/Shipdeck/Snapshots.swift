@@ -100,6 +100,23 @@ final class Snapshots {
             }
             store.pinned = []
 
+            for period in Period.allCases {
+                UserDefaults.standard.set(period.rawValue, forKey: "shippedPeriod")
+                store.showShipped()
+                await pause(1)
+                await take("shipped-\(period.rawValue)-\(look)", window)
+            }
+            UserDefaults.standard.set(false, forKey: "liveOpen")
+            UserDefaults.standard.set("week", forKey: "shippedPeriod")
+            await pause(1)
+            await take("shipped-\(look)", window)
+            UserDefaults.standard.removeObject(forKey: "liveOpen")
+            store.compose = .recap(.week)
+            await pause(1)
+            await take("recap-\(look)", window)
+            store.compose = nil
+            await pause(0.8)
+
             store.showNeeds()
             await pause(0.8)
             await take("needs-\(look)", window)

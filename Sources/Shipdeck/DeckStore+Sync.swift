@@ -23,6 +23,7 @@ extension DeckStore {
         pinned = saved.pinned ?? []
         needFacts = saved.needFacts ?? [:]
         hiddenNeeds = saved.hiddenNeeds ?? []
+        shipped = Saved.loadShipped()
         // Shipdeck can add a license itself now. Look at these repositories again.
         for (id, found) in insights where found.contains(where: { $0.rule == "license" && $0.fix == nil }) { checkedAt[id] = nil }
         events = saved.events
@@ -80,6 +81,9 @@ extension DeckStore {
         rates[account.id] = nil
         needFacts[account.id] = nil
         nextNeeds[account.id] = nil
+        shipped[account.id] = nil
+        nextShipped[account.id] = nil
+        if !isDemo { Saved.write(shipped) }
         Vault.remove(account)
         accounts.removeAll { $0.id == account.id }
         let gone = Set(repos.values.filter { $0.accountID == account.id }.map(\.id))
@@ -103,6 +107,7 @@ extension DeckStore {
     func syncNow() {
         nextCheck.removeAll()
         nextNeeds.removeAll()
+        nextShipped.removeAll()
         for account in accounts { connect(account) }
     }
 
@@ -118,6 +123,7 @@ extension DeckStore {
                 }
                 try await refreshDue(account, client)
                 try await refreshNeeds(account, client)
+                refreshShipped(account, client)
                 await note(.ok(Date()), account, client)
                 try await checkStaleInsights(account)
                 try await Task.sleep(for: .seconds(1))
