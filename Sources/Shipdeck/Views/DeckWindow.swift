@@ -28,7 +28,7 @@ struct DeckWindow: View {
                                     Group {
                                         if let repo = store.currentRepo, store.overview == nil, store.section != .pulls, store.section != .insights { SectionList(repo: repo) } else { PullColumn() }
                                     }
-                                    .frame(width: pullWidth)
+                                    .frame(width: pullWidth).background(Theme.canvas)
                                     Splitter(width: $pullWidth, range: 280...460)
                                     DetailPane().frame(maxWidth: .infinity, maxHeight: .infinity)
                                 }
