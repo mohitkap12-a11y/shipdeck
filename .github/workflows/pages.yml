@@ -2,6 +2,7 @@ name: Website
 
 # Puts `site` on GitHub Pages, together with the newest release: its disk image, the update feed and the version history.
 on:
+  public:
   push:
     branches: [main]
     paths: ["site/**", CHANGELOG.md, scripts/changelog.py, ".github/workflows/pages.yml"]
@@ -39,6 +40,16 @@ jobs:
           python3 scripts/changelog.py page "$VERSION" > _site/changelog.html
           printf 'window.SHIPDECK = { download: "Shipdeck-%s.dmg", version: "%s" };\n' "$VERSION" "$VERSION" > _site/config.js
           echo "Offering Shipdeck $VERSION"
+      - name: Point the GitHub button at this repository, once visitors can open it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" = false ]; then
+            sed -i "s#href=\"https://github.com/$GITHUB_REPOSITORY_OWNER\"#href=\"https://github.com/$GITHUB_REPOSITORY\"#g" _site/*.html
+          fi
+      - name: Give every file a new address, so browsers never mix old pictures with a new page
+        run: sed -E -i "s#(src|href)=\"((img/)?[a-z0-9-]+\.(webp|png|css|js))\"#\1=\"\2?v=${GITHUB_SHA::8}\"#g" _site/*.html
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

@@ -27,9 +27,11 @@
     <nav aria-label="Main">
       <a href="#tour">Tour</a>
       <a href="#live">Live view</a>
+      <a href="#features">Features</a>
       <a href="#insights">Insights</a>
       <a href="#details">Details</a>
       <a href="changelog.html">Changelog</a>
+      <a class="github" href="https://github.com/mohitkap12-a11y"><svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg><span>GitHub</span></a>
     </nav>
   </div>
 </header>
@@ -95,6 +97,28 @@
   </div>
 </section>
 
+<section class="features" id="features">
+  <div class="wrap">
+    <h2>What you can do without leaving Shipdeck</h2>
+    <div class="tiles">
+      <article class="wide"><h3>Review the words that changed</h3><p>Files changed marks the exact words inside a line. Comment on any line, then approve or ask for changes.</p><div class="shot"><img src="img/part-diff.webp" width="1600" height="838" loading="lazy" alt="A changed Swift file with removed and added lines and the differing words highlighted"></div></article>
+      <article class="slim"><h3>Jump anywhere with <span class="keys"><kbd>⌘</kbd><kbd>K</kbd></span></h3><p>A few letters find a repository, pull request, issue, file or command.</p><div class="shot"><img src="img/part-search.webp" width="1268" height="949" loading="lazy" alt="The search field with pull requests, commands and an issue that match two letters"></div></article>
+      <article class="slim"><h3>Answer issues</h3><p>Labels, assignees, reactions and the whole conversation.</p><div class="shot"><img src="img/part-issue.webp" width="1120" height="845" loading="lazy" alt="An issue with its conversation, labels and assignee"></div></article>
+      <article class="wide"><h3>Search the log of any job</h3><p>Re-run one job or all of them, stop a run, or start a workflow with the inputs it asks for.</p><div class="shot"><img src="img/part-log.webp" width="1665" height="877" loading="lazy" alt="The log of a failed Windows job with the failing line in red"></div></article>
+      <article class="half"><h3>Browse and edit code</h3><p>Every branch, with previews, history and commits made from the app.</p><div class="shot"><img src="img/part-code.webp" width="1620" height="1006" loading="lazy" alt="The file list of a repository next to a rendered read-me"></div></article>
+      <article class="half"><h3>Publish releases</h3><p>Write the notes or let GitHub list the changes. Drafts, pre-releases and downloads included.</p><div class="shot"><img src="img/part-release.webp" width="1660" height="1031" loading="lazy" alt="A release with its notes and two files to download"></div></article>
+    </div>
+    <div class="all">
+      <div><h3>Overview</h3><ul><li>Shipped: today, this week, this month</li><li>Needs You: what waits for you</li><li>Pinned repositories</li><li>Open and past pull requests</li></ul></div>
+      <div><h3>Pull requests</h3><ul><li>Merge, squash or rebase</li><li>Merge when checks pass</li><li>Drafts, reviewers and labels</li><li>Conflict editor</li><li>Revert, close and reopen</li></ul></div>
+      <div><h3>Actions</h3><ul><li>Live timeline with time left</li><li>Error lines next to the job</li><li>Workflow inputs</li><li>Files a run produced</li></ul></div>
+      <div><h3>Repository care</h3><ul><li>Thirteen checks with fixes</li><li>License and security policy</li><li>Unused keys and open branches</li><li>Pinned third-party actions</li></ul></div>
+      <div><h3>Accounts</h3><ul><li>Several GitHub accounts</li><li>GitHub Enterprise Server</li><li>Sign in with a code or a token</li><li>Sign-in kept in the Keychain</li></ul></div>
+      <div><h3>On your Mac</h3><ul><li>Menu bar count</li><li>Notifications with Re-run</li><li>Light and dark</li><li>Keyboard shortcuts</li><li>Updates by themselves</li></ul></div>
+    </div>
+  </div>
+</section>
+
 <section class="insights" id="insights">
   <div class="wrap">
     <div class="insights-head">
@@ -121,10 +145,7 @@
       <div><dt>Native</dt><dd>Written in SwiftUI. No browser inside. Light and dark follow your Mac, or the button in the toolbar.</dd></div>
       <div><dt>Private</dt><dd>It talks to GitHub, and looks on this website for updates. Your sign-in stays in the Mac’s Keychain.</dd></div>
       <div><dt>Quick to notice</dt><dd>Repositories with running work are checked every 5 seconds. Quiet ones wait their turn.</dd></div>
-      <div><dt>Several accounts</dt><dd>Switch with <span class="keys"><kbd>⌘</kbd><kbd>2</kbd></span> or see them all together with <span class="keys"><kbd>⌘</kbd><kbd>1</kbd></span>. GitHub Enterprise Server works too.</dd></div>
       <div><dt>Asks first</dt><dd>Merging, closing, deleting and changing a setting each wait for your yes, in a sheet that says what will change.</dd></div>
-      <div><dt>Find anything</dt><dd>Press <span class="keys"><kbd>⌘</kbd><kbd>K</kbd></span> and type a few letters of a repository, pull request, issue, file or command.</dd></div>
-      <div><dt>Everything in the app</dt><dd>Conversations, reviews, commits, files, issues, releases and logs open here, and so do the forms to write them.</dd></div>
       <div><dt>Up to date</dt><dd>New versions download in the background and install when you quit. The <a href="changelog.html">changelog</a> says what is different.</dd></div>
       <div><dt>In the menu bar</dt><dd>Close the window and the count of running builds stays there. Failures send a notification.</dd></div>
     </dl>
@@ -150,7 +171,7 @@
   <div class="wrap">
     <p>© 2026 Mohit Kapoor. Shipdeck is not affiliated with GitHub. GitHub is a trademark of GitHub, Inc.</p>
     <p>Icons in the app: Octicons, MIT license. Typeface: Archivo, SIL Open Font License.</p>
-    <p><a href="changelog.html">Changelog</a></p>
+    <p><a href="changelog.html">Changelog</a> &nbsp; <a href="https://github.com/mohitkap12-a11y">GitHub</a></p>
   </div>
 </footer>
 <script src="config.js"></script>
