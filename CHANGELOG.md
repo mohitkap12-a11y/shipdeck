@@ -4,6 +4,19 @@ People read this file: the update window, the What's New sheet in the app, the G
 One `## x.y.z - yyyy-mm-dd` heading per version, newest first. Below it one or two plain sentences, then the groups
 `### New`, `### Improved` and `### Fixed`, each with short points. Say what someone can do now, not what the code does.
 
+## 1.1.0 - Unreleased
+
+Shipdeck now ships your products too: it drafts the release, says what is in the way, sends it out after one yes, and checks that people really get it.
+
+### New
+- **Products.** Every app, package or site you release in one list: the version people have, what is merged but not out yet, and whether it is ready to ship.
+- **The next release, prepared.** Shipdeck picks the version number, writes the notes from what you merged, and leaves out what nobody would notice. Change either one before you ship.
+- **Checks with a fix beside them.** A failing run, a missing secret, an open blocker or a version that is taken: each has its button, and Ship waits until they are clear.
+- **Ship with one yes.** A sheet lists every step in order and shows from which one on people can get it. Then you watch it live, and can stop it.
+- **Go on after a failure.** When a release stops halfway, you see the error and whether anyone has it already. Continue from the same step, or take the tag back.
+- **Is it really out?** Shipdeck asks your website, update feed, Homebrew, npm, PyPI, crates.io, Docker Hub and GitHub which version people get there, and tells you once when all of them have the new one.
+- **Themes.** GitHub, Liquid Glass, Bento, Aurora and Graphite, each with its own accents or a color of yours, and a slider for how much of the desktop shows through. Find them in Settings under Appearance, or right-click the sun or moon in the toolbar.
+
 ## 1.0.0 - 2026-12-27
 
 The first release. All your GitHub accounts, live in one Mac window, from the first commit to the release.

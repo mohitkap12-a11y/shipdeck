@@ -135,7 +135,7 @@ extension DeckStore {
                     else if fresh[repo.id] == nil, old != nil, dock.products[repo.id]?.isConfirmed != true { dock.latest[repo.id] = nil }
                 }
                 dock.wasRead.insert(account.id)
-                for repo in mine where dock.latest[repo.id] != nil && !dock.hidden.contains(repo.id) { try await readProduct(repo, client, isWatched: isWatched) }
+                for repo in mine where dock.latest[repo.id] != nil && !dock.hidden.contains(repo.id) { try await readProduct(repo, client, isWatched: isWatched && overview == nil && repo.id == selectedRepo) }
                 dock.save()
             } catch is CancellationError {
             } catch { dock.problem = error.localizedDescription }
@@ -167,7 +167,7 @@ extension DeckStore {
         guard let product = dock.products[repo.id], let next = next(repo.id), let head = dock.waiting[repo.id]?.head else { return }
         let tag = product.tagPrefix + next.version.description, known = dock.facts[repo.id]
         let isLive = known?.facts.runs.contains(where: \.state.isLive) ?? false
-        if let known, known.head == head, known.tag == tag, Date().timeIntervalSince(known.at) < (isLive ? 15 : isWatched ? 55 : 1000) { return }
+        if let known, known.head == head, known.tag == tag, Date().timeIntervalSince(known.at) < (isWatched ? (isLive ? 15 : 55) : isLive ? 90 : overview == .products ? 300 : 1000) { return }
         guard dock.checking.insert(repo.id).inserted else { return }
         defer { dock.checking.remove(repo.id) }
         guard let facts = try? await client.releaseFacts(repo, product, tag: tag, head: head) else { return }

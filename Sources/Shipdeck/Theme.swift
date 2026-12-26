@@ -105,7 +105,7 @@ final class Paint: @unchecked Sendable {
 
     private static func chosen() -> Coat {
         let kept = UserDefaults.standard, theme = kept.string(forKey: "theme").flatMap(ColorTheme.init) ?? .github
-        let glass = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency ? 0 : theme.transparency(kept.object(forKey: "themeTransparency") as? Double ?? -1)
+        let glass = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency && !AppInfo.isSnapshot ? 0 : theme.transparency(kept.object(forKey: "themeTransparency") as? Double ?? -1)
         return Coat(theme, accentKey: kept.string(forKey: "themeAccent") ?? "", glass: glass)
     }
 

@@ -138,7 +138,7 @@ struct NextPage: View {
             .background(Theme.canvas).clipShape(RoundedRectangle(cornerRadius: 8)).overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.border) }
 
             HStack(spacing: 4) {
-                Text(isMine ? "You wrote these." : next.written != nil ? "From \(store.dock.products[id]?.notesPath ?? "your change log")." : "Written from \(waiting.words).").foregroundStyle(Theme.secondary)
+                Text(isMine ? "You wrote these." : next.written != nil ? "From \(store.dock.products[id]?.notesPath ?? "your change log")." : "Written from \(waiting.changes.count)\(waiting.isPartial ? "+" : "") merged changes.").foregroundStyle(Theme.secondary)
                 if !isMine, next.written == nil, !next.left.isEmpty {
                     Button(next.left.count == 1 ? "1 is left out" : "\(next.left.count) are left out") { Motion.run(Motion.enter) { showsLeft.toggle() } }.buttonStyle(.plain).foregroundStyle(Theme.accent)
                     Text("because nobody would notice.").foregroundStyle(Theme.secondary)
@@ -156,8 +156,7 @@ struct NextPage: View {
     private func line(_ words: Text, _ change: Change) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text("•").foregroundStyle(Theme.secondary)
-            words.fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-            Spacer(minLength: 12)
+            words.fixedSize(horizontal: false, vertical: true).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
             Button { if let n = change.number { store.open(n, in: repo) } else { store.push(.commit(repo.id, change.sha)) } } label: {
                 (Text(change.number.map { "#\($0)" } ?? String(change.sha.prefix(7))).foregroundStyle(Theme.accent) + Text(" \(change.who)").foregroundStyle(Theme.secondary)).font(.system(size: 12)).monospacedDigit().lineLimit(1)
             }

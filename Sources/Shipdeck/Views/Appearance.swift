@@ -52,7 +52,7 @@ struct AppearanceSettings: View {
         .onChange(of: appearance) { AppInfo.applyAppearance() }
     }
 
-    private var isReduced: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency }
+    private var isReduced: Bool { !AppInfo.isSnapshot && NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency }
     private func kept(_ theme: ColorTheme) -> Double { theme.transparency(UserDefaults.standard.object(forKey: "themeTransparency") as? Double ?? -1) }
 }
 
@@ -89,17 +89,17 @@ private struct ThemeTile: View {
         let s = Shades(theme, theme.accents[0])
         func c(_ p: Pair) -> Color { Color(nsColor: .hex(p[isDark])) }
         return HStack(spacing: 0) {
-            c(s.muted).frame(width: theme.isDarkOnly ? 26 : 13)
+            c(s.muted).frame(width: theme.isDarkOnly ? 24 : 10)
             VStack(alignment: .leading, spacing: 5) {
-                Capsule().fill(c(s.text)).frame(height: 4).padding(.trailing, 6)
+                Capsule().fill(c(s.text)).frame(height: 4).padding(.trailing, theme.isDarkOnly ? 14 : 6)
                 Capsule().fill(c(s.secondary).opacity(0.7)).frame(height: 3)
                 Spacer(minLength: 0)
-                HStack(spacing: 4) {
-                    RoundedRectangle(cornerRadius: 3).fill(c(s.go)).frame(width: 14, height: 9)
-                    Circle().fill(c(s.accent)).frame(width: 7, height: 7)
+                HStack(spacing: 3) {
+                    RoundedRectangle(cornerRadius: 3).fill(c(s.go)).frame(width: 13, height: 8)
+                    Circle().fill(c(s.accent)).frame(width: 6, height: 6)
                 }
             }
-            .padding(6).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(c(s.canvas))
+            .padding(.horizontal, 5).padding(.vertical, 8).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(c(s.canvas))
         }
     }
 }

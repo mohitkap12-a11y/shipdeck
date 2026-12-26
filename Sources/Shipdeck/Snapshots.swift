@@ -239,6 +239,7 @@ final class Snapshots {
         // Each theme once, in the look that shows it best.
         for theme in ColorTheme.allCases where theme != .github && (look == "dark" || !theme.isDarkOnly) {
             Paint.shared.set(theme)
+            NSApp.appearance = NSAppearance(named: look == "dark" ? .darkAqua : .aqua)
             store.showNext(tide.id)
             await pause(0.8)
             await take("theme-\(theme.rawValue)-\(look)", window)
@@ -247,10 +248,11 @@ final class Snapshots {
             await take("theme-\(theme.rawValue)-products-\(look)", window)
         }
         Paint.shared.set(.liquidGlass)
+        NSApp.appearance = NSAppearance(named: look == "dark" ? .darkAqua : .aqua)
         let small = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: false)
         small.isReleasedWhenClosed = false
         small.title = "Appearance"
-        small.contentView = NSHostingView(rootView: AppearanceSettings().frame(width: 560, height: 380).environment(store))
+        small.contentView = NSHostingView(rootView: AppearanceSettings().frame(width: 560, height: 330).environment(store))
         small.setContentSize(small.contentView!.fittingSize)
         small.orderFront(nil)
         await pause(0.8)

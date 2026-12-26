@@ -137,8 +137,9 @@ struct SetupSheet: View {
                     VStack(spacing: 0) {
                         ForEach(all) { o in
                             let file = found.first { $0.id == o.id }?.file ?? ""
-                            Toggle(isOn: Binding { on.contains(o.id) } set: { if $0 { on.insert(o.id) } else { on.remove(o.id) } }) {
+                            let isOn = Binding { on.contains(o.id) } set: { if $0 { on.insert(o.id) } else { on.remove(o.id) } }
                                 HStack(spacing: 10) {
+                                    Toggle(o.kind.title, isOn: isOn).toggleStyle(.checkbox).labelsHidden()
                                     IconView(icon: o.kind.icon).foregroundStyle(Theme.secondary)
                                     VStack(alignment: .leading, spacing: 1) {
                                         Text(o.kind.title).fontWeight(.medium)
@@ -147,9 +148,7 @@ struct SetupSheet: View {
                                     Spacer()
                                     if !file.isEmpty { Text("from \(file.split(separator: "/").last ?? "")").caption().lineLimit(1) }
                                 }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            }
-                            .toggleStyle(.checkbox).padding(.horizontal, 12).frame(height: 44)
+                                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).frame(height: 44).contentShape(Rectangle()).onTapGesture { isOn.wrappedValue.toggle() }
                             .overlay(alignment: .bottom) { if o.id != all.last?.id { Rectangle().fill(Theme.hairline).frame(height: 1) } }
                         }
                     }
