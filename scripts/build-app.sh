@@ -20,8 +20,10 @@ if [ -n "${SIGN_IDENTITY:-}" ] && [ -z "$KEY" ]; then
   exit 1
 fi
 
-swift build -c release --product Shipdeck
-BIN="$(swift build -c release --show-bin-path)"
+# --disable-keychain: the Mac mini's runner is a background service with a locked login keychain, where SwiftPM's credential
+# lookup for the Sparkle download fails with -25308. Nothing here needs credentials.
+swift build --disable-keychain -c release --product Shipdeck
+BIN="$(swift build --disable-keychain -c release --show-bin-path)"
 
 rm -rf build
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
