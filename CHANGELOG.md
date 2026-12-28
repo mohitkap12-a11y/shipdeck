@@ -24,6 +24,7 @@ Shipdeck now ships your products too: it drafts the release, says what is in the
 
 ### Fixed
 - Every open file shows its changes. Before, opening one could leave the others blank.
+- **Protect Branch** works when GitHub already has a rule with that name. Shipdeck switches it on and adds what is missing, where it used to stop with “Name must be unique”.
 
 ## 1.0.0 - 2026-12-27
 

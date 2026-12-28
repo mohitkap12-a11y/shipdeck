@@ -205,6 +205,16 @@ public struct RepoFacts: Sendable {
     }
 
     public var branchProtected: Bool?
+    /// A rule with the name Shipdeck uses is already there, yet the branch is open.
+    public struct IdleRule: Sendable, Equatable {
+        public var name: String
+        public var isOff: Bool
+        /// What else the rule does, beyond what Shipdeck asks for.
+        public var others: [String]
+        public init(name: String, isOff: Bool, others: [String] = []) { self.name = name; self.isOff = isOff; self.others = others }
+    }
+
+    public var idleRule: IdleRule?
     /// GitHub's answer when the plan does not include rules for private repositories.
     public var rulesNeedPaidPlan = false
     public var tokenCanWrite: Bool?
@@ -249,14 +259,18 @@ public enum InsightRules {
                 because: "GitHub does not offer branch rules for private repositories on this plan.", page: page(repo, "settings/rules")
             )
         }
+        let old = f.idleRule, first: [Insight.Change] = old.map { [.init("Rule “\($0.name)”", $0.isOff ? "Switched off" : "Incomplete", $0.isOff ? "On" : "Complete")] } ?? []
+        let reason = old.map { "GitHub already has the rule “\($0.name)”, but it \($0.isOff ? "is switched off" : "does not keep pushes away from \(repo.defaultBranch)"). " } ?? ""
+        let others = old.map(\.others) ?? []
         return Insight(
-            rule: "branch", repoID: repo.id, severity: .urgent, title: title, why: why, guide: .rulesets, fix: .protectBranch,
-            changes: [
+            rule: "branch", repoID: repo.id, severity: .urgent, title: title, why: reason + why, guide: .rulesets, fix: .protectBranch,
+            changes: first + [
                 .init("Pull request before merging", "Not required", "Required"),
                 .init("Force pushes", "Allowed", "Blocked"),
                 .init("Deleting \(repo.defaultBranch)", "Allowed", "Blocked"),
             ],
-            note: "No approval is required, so you can still merge your own pull requests.", page: page(repo, "settings/rules")
+            note: (others.isEmpty ? "No approval is required, so you can still merge your own pull requests."
+                : "The rule keeps everything else it already says: \(others.joined(separator: ", "))."), page: page(repo, "settings/rules")
         )
     }
 
