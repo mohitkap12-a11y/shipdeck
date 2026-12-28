@@ -327,7 +327,9 @@ extension DeckStore {
         day.dateFormat = "yyyy-MM-dd"
         dock.runs[repo.id] = nil
         dock.announced[repo.id] = nil
-        dock.plans[repo.id] = ShipPlan(repoID: repo.id, version: version, notes: notes(repo.id), date: day.string(from: now), product: product, head: head, startedAt: now)
+        var plan = ShipPlan(repoID: repo.id, version: version, notes: notes(repo.id), date: day.string(from: now), product: product, head: head, startedAt: now)
+        plan.viaPull = dock.facts[repo.id]?.facts.main.needsPull
+        dock.plans[repo.id] = plan
         dock.save(now: true)
         showNext(repo.id)
         if isDemo { demoShip(repo) } else { drive(repo) }
@@ -377,7 +379,8 @@ extension DeckStore {
                         throw GitHubError.rejected("GitHub did not start \(kept.product.workflow?.file ?? "the workflow") for \(kept.tag). Look at its triggers in Actions.")
                     }
                     if kept.isDone(run: dock.runs[id]) { await finishShip(repo, client); return }
-                    try await Task.sleep(for: .seconds(4))
+                    // An approval can take hours. Checks take minutes.
+                    try await Task.sleep(for: .seconds(kept.waits == nil ? 4 : 10))
                 } catch is CancellationError { return } catch {
                     // Losing the connection is no reason to stop. It tries again on its own.
                     let isPassing = error as? GitHubError == .offline || { if case .rateLimited? = error as? GitHubError { true } else if case .unexpected(let code)? = error as? GitHubError { code >= 500 && misses < 20 } else { false } }()
@@ -512,6 +515,16 @@ extension DeckStore {
     /// Gives up this try, so the version can be used again after a fix.
     func askTakeBack(_ repo: Repo) {
         guard let plan = dock.plans[repo.id] else { return }
+        if let number = plan.pull, plan.commit == nil {
+            confirmation = Confirmation(
+                title: "Drop this try?", message: "Nobody has \(plan.version) yet.", points: ["Shipdeck closes #\(number) and deletes its branch \(plan.pullBranch)"],
+                reversal: "Your notes stay in the draft, and you can ship \(plan.version) again.", button: "Drop", isRisky: true
+            ) { [weak self] in
+                self?.dock.drives[repo.id]?.cancel()
+                self?.perform("takeback|\(repo.id)", repo, { try await $0.dropPull(plan, repo) }, demo: { [weak self] in self?.endPlan(repo) }, after: { [weak self] in self?.endPlan(repo) })
+            }
+            return
+        }
         guard plan.taggedAt != nil else { endPlan(repo); return }
         confirmation = Confirmation(
             title: "Take \(plan.tag) back?", message: "Shipdeck deletes the tag, and nobody has this version yet.", points: ["Notes and version numbers that are already on \(repo.defaultBranch) stay there"],

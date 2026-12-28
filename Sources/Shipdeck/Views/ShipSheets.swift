@@ -13,7 +13,11 @@ struct ShipSheet: View {
     var body: some View {
         if let next = store.next(repo.id), let product = store.dock.products[repo.id], let head = store.dock.waiting[repo.id]?.head {
             let version = isBeta ? store.betas(repo.id)?.next ?? next.version.beta(1) : next.version
-            let plan = ShipPlan(repoID: repo.id, version: version, notes: store.notes(repo.id), date: "", product: product, head: head, startedAt: store.now)
+            let plan = {
+                var plan = ShipPlan(repoID: repo.id, version: version, notes: store.notes(repo.id), date: "", product: product, head: head, startedAt: store.now)
+                plan.viaPull = store.dock.facts[repo.id]?.facts.main.needsPull
+                return plan
+            }()
             let words = ShipSteps(repo: repo, plan: plan), steps = plan.steps, opens = (steps.firstIndex(of: plan.opensAt) ?? 0) + 1
             let checks = isBeta ? store.betaChecks(repo.id) : store.releaseChecks(repo.id), isReady = checks.map { !$0.contains { $0.state == .bad || $0.state == .running } } ?? false
             SheetFrame(title: "Ship \(repo.name) \(version)?", button: "Ship \(version)", isReady: isReady, width: 500, send: { store.startShip(repo, version) }) {
@@ -34,6 +38,7 @@ struct ShipSheet: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(words.title(step)).fontWeight(.semibold)
                                 Text(words.detail(step)).caption().fixedSize(horizontal: false, vertical: true)
+                                if step == .notes, plan.viaPull == true { Text("\(repo.defaultBranch) is protected. Shipdeck opens the pull request, waits for what the rules ask, and merges it.").caption().fixedSize(horizontal: false, vertical: true) }
                             }
                         }
                         .accessibilityElement(children: .combine)
