@@ -40,6 +40,38 @@ public enum Markdown {
         return blocks(&lines, inDetails: false)
     }
 
+    // MARK: Files
+
+    /// Joins lines that are only wrapped, the way GitHub shows a file. In comments GitHub keeps every line break instead,
+    /// and so do `parse` and GitHub's preview.
+    public static func unwrapped(_ source: String) -> String {
+        var out: [String] = [], fence: String?, canGrow = false, isTable = false
+        for line in source.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n") {
+            let bare = line.trimmingCharacters(in: .whitespaces)
+            if let open = fence {
+                out.append(line)
+                if bare.hasPrefix(open), bare.allSatisfy({ $0 == open.first }) { fence = nil }
+                continue
+            }
+            if bare.hasPrefix("```") || bare.hasPrefix("~~~") {
+                fence = String(bare.prefix { $0 == bare.first })
+                out.append(line)
+                canGrow = false
+                continue
+            }
+            if bare.isEmpty { isTable = false }
+            if bare.contains("|"), bare.contains("-"), bare.allSatisfy({ "|-: \t".contains($0) }) { isTable = true }
+            let isItem = item(line) != nil
+            // Lines that start something of their own: a heading, a quote, HTML, a table, a rule or underline, the address of a link.
+            let isOwn = bare.isEmpty || isTable || bare.first.map { "#>|<".contains($0) } == true || bare.wholeMatch(of: #/[-=*_ ]+/#) != nil || bare.wholeMatch(of: #/\[[^\]]+\]:\s.*/#) != nil
+            if canGrow, !isOwn, !isItem, let last = out.last { out[out.count - 1] = last.replacing(#/\s+$/#, with: "") + " " + bare } else { out.append(line) }
+            // Four spaces after an empty line are code, unless they belong to a list.
+            let isCode = !isItem && line.hasPrefix("    ") && !canGrow && !out.dropLast().reversed().prefix(while: { $0.isEmpty || $0.first == " " || item($0) != nil }).contains { item($0) != nil }
+            canGrow = !isOwn && !isCode && !line.hasSuffix("  ") && !line.hasSuffix("\\") && bare.range(of: "<br\\s*/?>$", options: [.regularExpression, .caseInsensitive]) == nil
+        }
+        return out.joined(separator: "\n")
+    }
+
     // MARK: Before the blocks
 
     /// Removes comments and puts every block-level HTML tag on a line of its own. Code fences are left alone.

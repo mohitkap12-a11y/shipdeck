@@ -27,6 +27,8 @@ public struct ReleaseFacts: Sendable {
     public var betas: [Int] = []
     /// Whether the release workflow says anything about betas. nil when it could not be read.
     public var mentionsBetas: Bool?
+    /// The release workflow as it is in the commit that ships. The product can hold an older reading of it.
+    public var workflow: ReleaseWorkflow?
     public var main = MainRules()
     public init() {}
 }
@@ -73,6 +75,7 @@ public enum ReleaseChecks {
                 out.append(facts.mentionsBetas == true ? ReleaseCheck("beta", .ok, "\(flow.file) knows betas", "It decides who gets this one") : ReleaseCheck("beta", .unsure, "\(flow.file) may send it to everyone", facts.mentionsBetas == nil ? "Shipdeck could not read it" : "It says nothing about betas"))
             }
 
+            let flow = facts.workflow ?? flow
             let needed = flow.secrets.map { ($0, facts.secrets, "secret") } + flow.variables.map { ($0, facts.variables, "variable") }
             let missing = needed.filter { name, known, _ in known.map { !$0.contains(name) } ?? false }
             if !needed.isEmpty {
@@ -83,6 +86,9 @@ public enum ReleaseChecks {
                     out.append(ReleaseCheck("secrets", .unsure, "Some secrets may be in an environment", missing.map(\.0).joined(separator: ", ")))
                 }
                 else { for (name, _, kind) in missing { out.append(ReleaseCheck("secret \(name)", .bad, "The \(kind) \(name) is missing", "\(flow.file) asks for it", fix: kind == "secret" ? .secret(name) : nil)) } }
+            }
+            if let secrets = facts.secrets, let variables = facts.variables, !flow.usesEnvironment {
+                for name in flow.optional ?? [] where !secrets.contains(name) && !variables.contains(name) { out.append(ReleaseCheck("optional \(name)", .unsure, "\(name) is not set", "\(flow.file) asks whether it is there, so part of it may be skipped")) }
             }
         } else { out.append(ReleaseCheck("workflow", .unsure, "No workflow builds it", "Shipdeck tags the commit and writes the GitHub release")) }
 
@@ -313,9 +319,12 @@ extension GitHubClient {
         f.main = (try? await mainRules(repo)) ?? MainRules()
         if Version.split(tag)?.version.extra == nil { f.betas = try await betas(of: tag, repo) }
         if let flow = product.workflow {
-            f.mentionsBetas = (try? await words(repo, flow.path, ref: head)).map(ReleaseWorkflow.mentionsBetas)
-            f.secrets = flow.secrets.isEmpty ? [] : try await secretNames(repo)
-            f.variables = flow.variables.isEmpty ? [] : try await variableNames(repo)
+            let text = try? await words(repo, flow.path, ref: head)
+            f.mentionsBetas = text.map(ReleaseWorkflow.mentionsBetas)
+            f.workflow = text.flatMap { ReleaseWorkflow.read(path: flow.path, text: $0) }
+            let now = f.workflow ?? flow, hasOptional = now.optional?.isEmpty == false
+            f.secrets = now.secrets.isEmpty && !hasOptional ? [] : try await secretNames(repo)
+            f.variables = now.variables.isEmpty && !hasOptional ? [] : try await variableNames(repo)
         }
         do { f.issues = try await issues(repo, open: true) } catch GitHubError.notFound {} catch GitHubError.rejected {}
         return f

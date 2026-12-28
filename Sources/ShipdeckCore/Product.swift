@@ -61,8 +61,11 @@ public struct ReleaseWorkflow: Codable, Hashable, Sendable {
     public var trigger: Trigger
     /// Tag patterns such as `v*`.
     public var tags: [String]
+    /// The names it can't do without.
     public var secrets: [String]
     public var variables: [String]
+    /// Names it uses, but only after asking whether they are there. nil in products saved before 1.1.
+    public var optional: [String]?
     /// Its jobs run in a protected environment, whose secrets are kept apart.
     public var usesEnvironment: Bool
     /// The first step after which people can get the new version.
@@ -104,11 +107,37 @@ public struct ReleaseWorkflow: Codable, Hashable, Sendable {
                 }
             }
         }
-        func names(_ kind: String) -> [String] {
-            var seen = Set<String>()
-            return text.matches(of: "\(kind)\\.([A-Za-z_][A-Za-z0-9_]*)").map { $0[1].uppercased() }.filter { seen.insert($0).inserted }
+        let secrets = names("secrets", in: text), variables = names("vars", in: text)
+        var flow = ReleaseWorkflow(path: path, name: file["name"]?.string ?? "", trigger: trigger, tags: tags, secrets: secrets.must, variables: variables.must, usesEnvironment: protected, publishes: publishes)
+        flow.optional = secrets.may + variables.may
+        return flow
+    }
+
+    /// The names a workflow takes from `secrets` or `vars`. `must` are the ones whose value it uses as it is. A name that only has a
+    /// fallback (`vars.MODE || 'push'`) or is only compared (`vars.RUNNER == 'mine'`) works without a value, so it is in neither list.
+    /// `may` are used as they are too, but the file also asks whether they are empty.
+    static func names(_ kind: String, in text: String) -> (must: [String], may: [String]) {
+        // GitHub fills in expressions only, so a name in a comment or in plain text means nothing.
+        var expressions: [String] = [], conditions: [String] = [], rest: [String] = []
+        for line in text.components(separatedBy: "\n") where !line.trimmingCharacters(in: .whitespaces).hasPrefix("#") {
+            if let hit = line.matches(of: "^\\s*(?:-\\s+)?if:\\s*(.+)$").first { conditions.append(hit[1]) } else { rest.append(line) }
         }
-        return ReleaseWorkflow(path: path, name: file["name"]?.string ?? "", trigger: trigger, tags: tags, secrets: names("secrets").filter { $0 != "GITHUB_TOKEN" }, variables: names("vars"), usesEnvironment: protected, publishes: publishes)
+        expressions = rest.joined(separator: "\n").matches(of: "\\$\\{\\{([\\s\\S]*?)\\}\\}").map { $0[1] }
+
+        var order: [String] = [], used = Set<String>(), asked = Set<String>()
+        let before = "((?:!|[=!]=|(?:contains|startsWith|endsWith)\\()\\s*)?", after = "(\\s*(?:\\|\\||&&|[=!]=))?(\\s*(?:''|\"\"))?"
+        for (list, isCondition) in [(expressions, false), (conditions, true)] {
+            for part in list {
+                for hit in part.matches(of: before + "(?<![A-Za-z0-9_.-])\(kind)\\.([A-Za-z_][A-Za-z0-9_-]*)" + after) {
+                    let name = hit[2].uppercased()
+                    if !order.contains(name) { order.append(name) }
+                    if hit[1].isEmpty, hit[3].isEmpty, !isCondition { used.insert(name) }
+                    if hit[3].hasSuffix("="), !hit[4].isEmpty { asked.insert(name) }
+                }
+            }
+        }
+        let needed = order.filter { used.contains($0) && $0 != "GITHUB_TOKEN" }
+        return (needed.filter { !asked.contains($0) }, needed.filter(asked.contains))
     }
 
     /// Whether the file says anything about betas. One that does not may send a beta to everyone.

@@ -90,7 +90,8 @@ private struct NotesReview: View {
 
     var body: some View {
         let isMissing = !plan.isBeta && plan.notes.isEmpty, isLog = plan.notesPath != nil
-        let shown = isLog ? Changelog.entry(plan.version, date: store.today, notes: plan.notes, in: store.dock.logs[repo.id]) : plan.notes
+        // A file is shown with its wrapped lines joined, a release with every line break. GitHub does the same.
+        let shown = isLog ? Markdown.unwrapped(Changelog.entry(plan.version, date: store.today, notes: plan.notes, in: store.dock.logs[repo.id])) : plan.notes
         SheetFrame(title: "Review what people will read about \(repo.name) \(plan.version)", button: isEditing ? "Show Preview" : "Looks Good, Continue", isReady: isEditing || !isMissing, width: 600, staysOpen: true, send: {
             // What gets the yes is always what was on screen as people see it, never the raw text.
             if isEditing { isEditing = false } else { agree(plan.notes) }

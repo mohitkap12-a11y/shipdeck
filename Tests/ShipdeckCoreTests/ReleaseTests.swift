@@ -216,6 +216,118 @@ final class ReleaseTests: XCTestCase {
         XCTAssertTrue(ReleaseWorkflow.mentionsBetas("run: gh release create x --prerelease"))
     }
 
+    func testOnlyNamesItCantDoWithoutHoldARelease() {
+        let text = """
+        # Optional: variable COMMENTED, ${{ vars.COMMENTED }}
+        on: { push: { tags: ["v*"] } }
+        jobs:
+          release:
+            runs-on: ${{ vars.RUNNER == 'self-hosted' && fromJSON('["mine"]') || 'macos-15' }}
+            env:
+              KEY: ${{ secrets.KEY }}
+              BUCKET: https://${{ vars.BUCKET }}.example.com
+              MODE: ${{ vars.MODE || 'push' }}
+              TOKEN: ${{ secrets.PAT || secrets.GITHUB_TOKEN }}
+              HAS_SITE: ${{ secrets.SITE_TOKEN != '' }}
+              BOTH: ${{ vars.BOTH || 'x' }} ${{ vars.BOTH }}
+            steps:
+              - if: vars.SWITCH
+                run: echo "vars.PLAIN" ${{ secrets.SITE_TOKEN }}
+              - if: ${{ contains(vars.LIST, 'a') }}
+                run: gh release create x
+        """
+        let flow = ReleaseWorkflow.read(path: ".github/workflows/release.yml", text: text)
+        XCTAssertEqual(flow?.secrets, ["KEY"])
+        XCTAssertEqual(flow?.variables, ["BUCKET", "BOTH"])
+        XCTAssertEqual(flow?.optional, ["SITE_TOKEN"])
+
+        var facts = ReleaseFacts()
+        facts.secrets = ["KEY"]
+        facts.variables = ["BUCKET", "BOTH"]
+        facts.workflow = flow
+        // The product was saved when every name counted.
+        let product = Product(workflow: ReleaseWorkflow(path: ".github/workflows/release.yml", secrets: ["KEY"], variables: ["MODE", "RUNNER"]), notesPath: "CHANGELOG.md")
+        func checks() -> [ReleaseCheck] { ReleaseChecks.make(repo: repo(), product: product, version: v("1.3.0"), last: v("1.2.0"), notes: "- New", facts: facts, now: t0) }
+        XCTAssertFalse(checks().contains { $0.state == .bad }, "\(checks().filter { $0.state == .bad })")
+        XCTAssertEqual(checks().first { $0.id == "optional SITE_TOKEN" }?.state, .unsure)
+        facts.variables = ["BOTH"]
+        XCTAssertEqual(checks().filter { $0.state == .bad }.map(\.id), ["secret BUCKET"])
+    }
+
+    func testWrappedLinesOfAFileAreJoined() {
+        let source = """
+        ## 1.1.0 - 2026-12-29
+        Two plain
+        sentences.
+
+        ### Added
+        - **Lists.** Return opens
+          one and Esc clears.
+          - Below
+            it
+        - Next
+
+          More about
+          it
+        1. One
+        2. Two
+
+        Kept  \nbreak\\
+        here
+
+        | a | b |
+        |---|---|
+        | 1 | 2 |
+
+        ```
+        code
+        stays
+        ```
+
+            old code
+            stays
+
+        > quote
+        > stays
+        [1.1.0]: https://x.y
+        [1.0.0]: https://x.y
+        """
+        XCTAssertEqual(Markdown.unwrapped(source), """
+        ## 1.1.0 - 2026-12-29
+        Two plain sentences.
+
+        ### Added
+        - **Lists.** Return opens one and Esc clears.
+          - Below it
+        - Next
+
+          More about it
+        1. One
+        2. Two
+
+        Kept  \nbreak\\
+        here
+
+        | a | b |
+        |---|---|
+        | 1 | 2 |
+
+        ```
+        code
+        stays
+        ```
+
+            old code
+            stays
+
+        > quote
+        > stays
+        [1.1.0]: https://x.y
+        [1.0.0]: https://x.y
+        """)
+        XCTAssertEqual(Markdown.unwrapped(Markdown.unwrapped(source)), Markdown.unwrapped(source))
+    }
+
     // MARK: The plan
 
     func testABetaLeavesTheChangeLogAlone() async throws {
