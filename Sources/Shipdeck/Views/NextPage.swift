@@ -117,7 +117,7 @@ struct NextPage: View {
     // MARK: Notes
 
     private func notes(_ next: NextRelease, _ waiting: Unshipped) -> some View {
-        let id = repo.id, isMine = store.dock.drafts[id]?.notes != nil && store.dock.drafts[id]?.since == waiting.since, text = store.notes(id)
+        let id = repo.id, isMine = store.hasOwnNotes(id), text = store.notes(id)
         return VStack(alignment: .leading, spacing: 10) {
             VStack(spacing: 0) {
                 HStack {
@@ -129,7 +129,7 @@ struct NextPage: View {
                 .padding(.leading, 14).padding(.trailing, 8).frame(height: 44).background(Theme.muted).hairline(.bottom)
                 Group {
                     if text.isEmpty { Text("Nothing here that people would notice. Write a line yourself.").foregroundStyle(Theme.secondary) }
-                    else if next.written != nil { MarkdownView(text) }
+                    else if next.written != nil { MarkdownView(store.dock.products[id]?.notesPath == nil ? text : Markdown.unwrapped(text)) }
                     else {
                         VStack(alignment: .leading, spacing: 16) {
                             ForEach(Note.Kind.allCases, id: \.self) { kind in

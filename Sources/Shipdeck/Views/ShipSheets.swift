@@ -3,12 +3,14 @@ import ShipdeckCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Everything that will happen, in order, before the one yes.
+/// First the notes, the way people will see them. Then everything that will happen, in order, before the one yes.
 struct ShipSheet: View {
     @Environment(DeckStore.self) private var store
     let repo: Repo
     /// The next version's beta, instead of the version itself.
     var isBeta = false
+    /// The words someone read and agreed to. When they change after that, the review comes back.
+    @State private var reviewed: String?
 
     var body: some View {
         if let next = store.next(repo.id), let product = store.dock.products[repo.id], let head = store.dock.waiting[repo.id]?.head {
@@ -20,35 +22,115 @@ struct ShipSheet: View {
             }()
             let words = ShipSteps(repo: repo, plan: plan), steps = plan.steps, opens = (steps.firstIndex(of: plan.opensAt) ?? 0) + 1
             let checks = isBeta ? store.betaChecks(repo.id) : store.releaseChecks(repo.id), isReady = checks.map { !$0.contains { $0.state == .bad || $0.state == .running } } ?? false
-            SheetFrame(title: "Ship \(repo.name) \(version)?", button: "Ship \(version)", isReady: isReady, width: 500, send: { store.startShip(repo, version) }) {
-                if plan.isBeta { Text("A beta, to test before everyone gets \(version.finished). That stays the next release, with its notes and change log.").fixedSize(horizontal: false, vertical: true) }
-                if let open = checks?.first(where: { $0.id == "beta" && $0.state == .unsure }) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        IconView(icon: .alert, size: 14).foregroundStyle(Theme.amber)
-                        (Text(open.title).fontWeight(.semibold) + Text(". \(open.detail), so look at it before you ship.").foregroundStyle(Theme.secondary)).fixedSize(horizontal: false, vertical: true)
-                    }
-                    .accessibilityElement(children: .combine)
-                }
-                Text(opens == 1 ? "People can get it as soon as you say yes." : "This happens in this order. Nobody has it before step \(opens), and you can stop until then.").foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
-                VStack(alignment: .leading, spacing: 14) {
-                    ForEach(Array(steps.enumerated()), id: \.element) { i, step in
-                        if step == plan.opensAt { OpenLine(isBeta: plan.isBeta) }
-                        HStack(alignment: .top, spacing: 12) {
-                            Text("\(i + 1)").font(.system(size: 12, weight: .semibold)).monospacedDigit().frame(width: 22, height: 22).overlay { Circle().strokeBorder(Theme.border) }
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(words.title(step)).fontWeight(.semibold)
-                                Text(words.detail(step)).caption().fixedSize(horizontal: false, vertical: true)
-                                if step == .notes, plan.viaPull == true { Text("\(repo.defaultBranch) is protected. Shipdeck opens the pull request, waits for what the rules ask, and merges it.").caption().fixedSize(horizontal: false, vertical: true) }
-                            }
+            // A beta leaves the change log alone, but its GitHub release can show the notes. It may also go without any.
+            if !plan.isBeta || !plan.notes.isEmpty, reviewed != plan.notes {
+                NotesReview(repo: repo, plan: plan) { reviewed = $0 }
+            } else {
+                ShipFrame(title: "Ship \(repo.name) \(version)?", button: "Ship \(version)", isReady: isReady, canGoBack: reviewed != nil, back: { reviewed = nil }, send: { store.startShip(repo, version) }) {
+                    if plan.isBeta { Text("A beta, to test before everyone gets \(version.finished). That stays the next release, with its notes and change log.").fixedSize(horizontal: false, vertical: true) }
+                    if let open = checks?.first(where: { $0.id == "beta" && $0.state == .unsure }) {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            IconView(icon: .alert, size: 14).foregroundStyle(Theme.amber)
+                            (Text(open.title).fontWeight(.semibold) + Text(". \(open.detail), so look at it before you ship.").foregroundStyle(Theme.secondary)).fixedSize(horizontal: false, vertical: true)
                         }
                         .accessibilityElement(children: .combine)
                     }
+                    Text(opens == 1 ? "People can get it as soon as you say yes." : "This happens in this order. Nobody has it before step \(opens), and you can stop until then.").foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
+                    VStack(alignment: .leading, spacing: 14) {
+                        ForEach(Array(steps.enumerated()), id: \.element) { i, step in
+                            if step == plan.opensAt { OpenLine(isBeta: plan.isBeta) }
+                            HStack(alignment: .top, spacing: 12) {
+                                Text("\(i + 1)").font(.system(size: 12, weight: .semibold)).monospacedDigit().frame(width: 22, height: 22).overlay { Circle().strokeBorder(Theme.border) }
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(words.title(step)).fontWeight(.semibold)
+                                    Text(words.detail(step)).caption().fixedSize(horizontal: false, vertical: true)
+                                    if step == .notes, plan.viaPull == true { Text("\(repo.defaultBranch) is protected. Shipdeck opens the pull request, waits for what the rules ask, and merges it.").caption().fixedSize(horizontal: false, vertical: true) }
+                                }
+                            }
+                            .accessibilityElement(children: .combine)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                    if !isReady { Text("Something changed since you opened this. Close it and look at the checks.").foregroundStyle(Theme.red) }
                 }
-                .padding(.vertical, 4)
-                if !isReady { Text("Something changed since you opened this. Close it and look at the checks.").foregroundStyle(Theme.red) }
-            } extra: { EmptyView() }
+            }
         }
     }
+}
+
+/// The last step. Its button waits a moment, because the one before it was at the same place and this one can't be taken back.
+private struct ShipFrame<Content: View>: View {
+    let title: String
+    let button: String
+    let isReady: Bool
+    let canGoBack: Bool
+    let back: () -> Void
+    let send: () -> Void
+    @ViewBuilder let content: Content
+    @State private var isAwake = false
+
+    var body: some View {
+        SheetFrame(title: title, button: button, isReady: isReady && (isAwake || !canGoBack), width: 600, send: send) { content } extra: {
+            if canGoBack { Button("Back to the Notes", action: back).buttonStyle(DeckButton()) }
+        }
+        .task { try? await Task.sleep(for: .seconds(0.8)); isAwake = true }
+    }
+}
+
+/// The notes as they will look, to read once and to change.
+private struct NotesReview: View {
+    @Environment(DeckStore.self) private var store
+    let repo: Repo
+    let plan: ShipPlan
+    let agree: (String) -> Void
+    @State private var text = ""
+    @State private var isEditing = false
+    @State private var html: String?
+    @FocusState private var isWriting: Bool
+
+    var body: some View {
+        let isMissing = !plan.isBeta && plan.notes.isEmpty, isLog = plan.notesPath != nil
+        // A file is shown with its wrapped lines joined, a release with every line break. GitHub does the same.
+        let shown = isLog ? Markdown.unwrapped(Changelog.entry(plan.version, date: store.today, notes: plan.notes, in: store.dock.logs[repo.id])) : plan.notes
+        SheetFrame(title: "Review what people will read about \(repo.name) \(plan.version)", button: isEditing ? "Show Preview" : "Looks Good, Continue", isReady: isEditing || !isMissing, width: 600, staysOpen: true, send: {
+            // What gets the yes is always what was on screen as people see it, never the raw text.
+            if isEditing { isEditing = false } else { agree(plan.notes) }
+        }) {
+            Text(isLog ? "This goes into \(plan.notesPath ?? "") when you ship. Read it once, and change what is not right." : plan.isBeta ? "Testers read this on the GitHub release, unless your workflow writes its own notes there. \(plan.version.finished) starts with the same notes." : "This goes on the GitHub release when you ship. Read it once, and change what is not right.")
+                .foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 10) {
+                Picker("Mode", selection: $isEditing) { Text("Preview").tag(false); Text("Edit").tag(true) }.pickerStyle(.segmented).labelsHidden().fixedSize()
+                Spacer()
+                if store.hasOwnNotes(repo.id) {
+                    Text("You changed these.").caption()
+                    Button("Start Over") { store.resetNotes(repo.id) }.buttonStyle(DeckButton()).help(isLog ? "Back to what \(plan.notesPath ?? "the change log") says, or to the merged changes" : "Back to the notes from the merged changes")
+                }
+            }
+            Group {
+                if isEditing {
+                    TextEditor(text: $text).font(.system(size: 13, design: .monospaced)).lineSpacing(3).scrollContentBackground(.hidden).padding(8).focused($isWriting).accessibilityLabel("Notes in Markdown")
+                } else if isMissing {
+                    VStack(spacing: 10) {
+                        Text("Nothing here yet. People should learn what is new.").foregroundStyle(Theme.secondary)
+                        Button("Write Notes") { isEditing = true }.buttonStyle(DeckButton())
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    ScrollView { MarkdownView(shown, html: html).textSelection(.enabled).padding(16) }
+                        .task(id: shown) { html = nil; html = await store.preview(shown, in: repo.id) }
+                }
+            }
+            .frame(height: 380).background(Theme.canvas, in: RoundedRectangle(cornerRadius: 6)).overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.border) }
+            Text(isEditing ? "Markdown works here. Shipdeck keeps what you type, also when you cancel." : isLog ? "Nothing is written to \(repo.name) before you ship." : "Nothing is published before you ship.").caption()
+        } extra: { EmptyView() }
+        .onAppear { text = plan.notes }
+        .onChange(of: isEditing) { if isEditing { isWriting = true } }
+        .onChange(of: text) { if trimmed(text) != plan.notes { store.setNotes(text, repo.id) } }
+        // Start Over, or something new was merged.
+        .onChange(of: plan.notes) { if trimmed(text) != plan.notes { text = plan.notes } }
+    }
+
+    private func trimmed(_ words: String) -> String { words.trimmingCharacters(in: .whitespacesAndNewlines) }
 }
 
 struct VersionSheet: View {

@@ -83,6 +83,14 @@ final class ReleaseTests: XCTestCase {
         XCTAssertEqual(Changelog.add(v("0.9.3"), date: "2026-12-27", notes: "- X", to: "# v0.9.2 (2026-01-02)\n\n### Fixed\n- 1.0 is near\n"), "# v0.9.3 (2026-12-27)\n\n- X\n\n# v0.9.2 (2026-01-02)\n\n### Fixed\n- 1.0 is near\n")
         XCTAssertEqual(Changelog.add(v("1.1.0"), date: "2026-12-27", notes: "- X", to: "## [1.0.0](https://x.y/compare/a...b) (2026-01-02)\n- Y\n"), "## [1.1.0] (2026-12-27)\n\n- X\n\n## [1.0.0](https://x.y/compare/a...b) (2026-01-02)\n- Y\n")
         XCTAssertEqual(Changelog.add(v("1.0.0"), date: "2026-12-27", notes: "- X", to: nil), "# Changelog\n\n## 1.0.0 - 2026-12-27\n\n- X\n")
+
+        // What someone reviews is the same text that `add` writes, without the rest of the file.
+        XCTAssertEqual(Changelog.entry(v("1.3.0"), date: "2026-12-27", notes: "Better.\n\n### New\n- Draft\n", in: keep), "## [1.3.0] - 2026-12-27\n\nBetter.\n\n### New\n- Draft")
+        XCTAssertEqual(Changelog.entry(v("1.0.0"), date: "2026-12-27", notes: "- X", in: nil), "## 1.0.0 - 2026-12-27\n\n- X")
+        for (version, text) in [("1.3.0", keep), ("0.9.3", "# v0.9.2 (2026-01-02)\n\n- Y\n"), ("1.1.0", "## 1.1.0 - Unreleased\n\n- Old draft\n\n## 1.0.0 - 2026-01-02\n- Y\n")] {
+            let entry = Changelog.entry(v(version), date: "2026-12-27", notes: "- X", in: text)
+            XCTAssertTrue(Changelog.add(v(version), date: "2026-12-27", notes: "- X", to: text).contains(entry + "\n"), entry)
+        }
         XCTAssertEqual(Changelog.add(v("1.0.0"), date: "2026-12-27", notes: "- X", to: "# History\n\nHello.\n"), "# History\n\nHello.\n\n## 1.0.0 - 2026-12-27\n\n- X\n")
         XCTAssertNil(Changelog.open(in: "# Changelog\n\n## Unreleased\n\n## 1.0.0\n- a", after: v("1.0.0")))
     }
@@ -206,6 +214,118 @@ final class ReleaseTests: XCTestCase {
         XCTAssertEqual(checks().filter { $0.state == .bad }.compactMap(\.fix), [.rerun(run: 2)], "broken code is no beta")
         XCTAssertFalse(ReleaseWorkflow.mentionsBetas(flow + "\n# no beta yet"))
         XCTAssertTrue(ReleaseWorkflow.mentionsBetas("run: gh release create x --prerelease"))
+    }
+
+    func testOnlyNamesItCantDoWithoutHoldARelease() {
+        let text = """
+        # Optional: variable COMMENTED, ${{ vars.COMMENTED }}
+        on: { push: { tags: ["v*"] } }
+        jobs:
+          release:
+            runs-on: ${{ vars.RUNNER == 'self-hosted' && fromJSON('["mine"]') || 'macos-15' }}
+            env:
+              KEY: ${{ secrets.KEY }}
+              BUCKET: https://${{ vars.BUCKET }}.example.com
+              MODE: ${{ vars.MODE || 'push' }}
+              TOKEN: ${{ secrets.PAT || secrets.GITHUB_TOKEN }}
+              HAS_SITE: ${{ secrets.SITE_TOKEN != '' }}
+              BOTH: ${{ vars.BOTH || 'x' }} ${{ vars.BOTH }}
+            steps:
+              - if: vars.SWITCH
+                run: echo "vars.PLAIN" ${{ secrets.SITE_TOKEN }}
+              - if: ${{ contains(vars.LIST, 'a') }}
+                run: gh release create x
+        """
+        let flow = ReleaseWorkflow.read(path: ".github/workflows/release.yml", text: text)
+        XCTAssertEqual(flow?.secrets, ["KEY"])
+        XCTAssertEqual(flow?.variables, ["BUCKET", "BOTH"])
+        XCTAssertEqual(flow?.optional, ["SITE_TOKEN"])
+
+        var facts = ReleaseFacts()
+        facts.secrets = ["KEY"]
+        facts.variables = ["BUCKET", "BOTH"]
+        facts.workflow = flow
+        // The product was saved when every name counted.
+        let product = Product(workflow: ReleaseWorkflow(path: ".github/workflows/release.yml", secrets: ["KEY"], variables: ["MODE", "RUNNER"]), notesPath: "CHANGELOG.md")
+        func checks() -> [ReleaseCheck] { ReleaseChecks.make(repo: repo(), product: product, version: v("1.3.0"), last: v("1.2.0"), notes: "- New", facts: facts, now: t0) }
+        XCTAssertFalse(checks().contains { $0.state == .bad }, "\(checks().filter { $0.state == .bad })")
+        XCTAssertEqual(checks().first { $0.id == "optional SITE_TOKEN" }?.state, .unsure)
+        facts.variables = ["BOTH"]
+        XCTAssertEqual(checks().filter { $0.state == .bad }.map(\.id), ["secret BUCKET"])
+    }
+
+    func testWrappedLinesOfAFileAreJoined() {
+        let source = """
+        ## 1.1.0 - 2026-12-29
+        Two plain
+        sentences.
+
+        ### Added
+        - **Lists.** Return opens
+          one and Esc clears.
+          - Below
+            it
+        - Next
+
+          More about
+          it
+        1. One
+        2. Two
+
+        Kept  \nbreak\\
+        here
+
+        | a | b |
+        |---|---|
+        | 1 | 2 |
+
+        ```
+        code
+        stays
+        ```
+
+            old code
+            stays
+
+        > quote
+        > stays
+        [1.1.0]: https://x.y
+        [1.0.0]: https://x.y
+        """
+        XCTAssertEqual(Markdown.unwrapped(source), """
+        ## 1.1.0 - 2026-12-29
+        Two plain sentences.
+
+        ### Added
+        - **Lists.** Return opens one and Esc clears.
+          - Below it
+        - Next
+
+          More about it
+        1. One
+        2. Two
+
+        Kept  \nbreak\\
+        here
+
+        | a | b |
+        |---|---|
+        | 1 | 2 |
+
+        ```
+        code
+        stays
+        ```
+
+            old code
+            stays
+
+        > quote
+        > stays
+        [1.1.0]: https://x.y
+        [1.0.0]: https://x.y
+        """)
+        XCTAssertEqual(Markdown.unwrapped(Markdown.unwrapped(source)), Markdown.unwrapped(source))
     }
 
     // MARK: The plan
