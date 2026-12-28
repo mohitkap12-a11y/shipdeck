@@ -351,18 +351,26 @@ struct ShareCard: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack { Text(who).fontWeight(.semibold).foregroundStyle(ink); Spacer(); Text(dates).foregroundStyle(soft) }.font(.system(size: 28)).lineLimit(1)
             Spacer()
-            VStack(alignment: .leading, spacing: 2) {
-                Text("\(report.pulls.count) merged.")
-                if !report.releases.isEmpty { Text(report.releases.count == 1 ? "1 release." : "\(report.releases.count) releases.") }
-                Text(report.repoCount == 1 ? "1 repository." : "\(report.repoCount) repositories.")
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(report.pulls.count) merged.")
+                    if !report.releases.isEmpty { Text(report.releases.count == 1 ? "1 release." : "\(report.releases.count) releases.") }
+                    Text(report.repoCount == 1 ? "1 repository." : "\(report.repoCount) repositories.")
+                }
+                .font(.system(size: 76, weight: .semibold)).tracking(-1.5).foregroundStyle(ink).lineLimit(1)
+                Spacer()
+                // Large enough to read in a small preview. The icon file has an empty edge, which is not part of the layout.
+                VStack(spacing: 0) {
+                    Image(nsImage: NSApp.applicationIconImage).resizable().interpolation(.high).frame(width: 240, height: 240).padding(-23)
+                    Text("Made with").font(.system(size: 24)).foregroundStyle(soft).padding(.top, 14)
+                    Text("Shipdeck").font(.system(size: 44, weight: .semibold)).tracking(-0.6).foregroundStyle(ink)
+                }
             }
-            .font(.system(size: 76, weight: .semibold)).tracking(-1.5).foregroundStyle(ink)
             Spacer()
             HStack(alignment: .bottom, spacing: report.slots.count > 14 ? 6 : 12) {
-                ForEach(report.slots) { s in RoundedRectangle(cornerRadius: 4).fill(s.total == 0 ? soft.opacity(0.35) : blue).frame(height: max(100 * CGFloat(s.total) / top, 5)).frame(maxWidth: .infinity) }
+                ForEach(report.slots) { s in RoundedRectangle(cornerRadius: 4).fill(s.total == 0 ? soft.opacity(0.35) : blue).frame(height: max(110 * CGFloat(s.total) / top, 5)).frame(maxWidth: .infinity) }
             }
-            .frame(height: 100, alignment: .bottom)
-            Text("Made with Shipdeck").font(.system(size: 22)).foregroundStyle(soft).padding(.top, 22)
+            .frame(height: 110, alignment: .bottom)
         }
         .padding(64).frame(width: 1200, height: 630).background(Color(red: 0.05, green: 0.07, blue: 0.09))
     }
