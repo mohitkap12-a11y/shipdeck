@@ -345,6 +345,13 @@ struct ShareCard: View {
     let who: String
     let dates: String
 
+    /// macOS hands the icon out at 128 points, and enlarging that one is blurry. With its real size, the sharp one in the file is used.
+    private static let icon: NSImage = {
+        let icon = NSApp.applicationIconImage.copy() as? NSImage ?? NSApp.applicationIconImage!
+        icon.size = NSSize(width: 512, height: 512)
+        return icon
+    }()
+
     var body: some View {
         let ink = Color(red: 0.94, green: 0.96, blue: 0.99), soft = Color(red: 0.57, green: 0.6, blue: 0.63), blue = Color(red: 0.27, green: 0.58, blue: 0.97)
         let top = CGFloat(max(report.slots.map(\.total).max() ?? 1, 1))
@@ -361,7 +368,7 @@ struct ShareCard: View {
                 Spacer()
                 // Large enough to read in a small preview. The icon file has an empty edge, which is not part of the layout.
                 VStack(spacing: 0) {
-                    Image(nsImage: NSApp.applicationIconImage).resizable().interpolation(.high).frame(width: 240, height: 240).padding(-23)
+                    Image(nsImage: Self.icon).resizable().interpolation(.high).frame(width: 240, height: 240).padding(-23)
                     Text("Made with").font(.system(size: 24)).foregroundStyle(soft).padding(.top, 14)
                     Text("Shipdeck").font(.system(size: 44, weight: .semibold)).tracking(-0.6).foregroundStyle(ink)
                 }
