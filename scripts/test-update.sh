@@ -81,4 +81,6 @@ pgrep -x Shipdeck >/dev/null || give_up "the new version does not start"
 [ "$(defaults read "$ID" lastVersion)" = "$VERSION" ] || give_up "the new version did not notice that it is new"
 screencapture -x "${SHOT:-$WORK/after.png}" 2>/dev/null || true
 quit
+for _ in $(seq 20); do pgrep -x Shipdeck >/dev/null || break; sleep 1; done
+if pgrep -x Shipdeck >/dev/null; then give_up "the new version does not quit, perhaps because of the open What's New"; fi
 echo "Updated $FROM to $VERSION by itself."

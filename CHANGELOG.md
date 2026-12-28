@@ -25,6 +25,7 @@ Shipdeck now ships your products too: it drafts the release, says what is in the
 
 ### Fixed
 - Every open file shows its changes. Before, opening one could leave the others blank.
+- Shipdeck quits while What’s New is open, so it no longer holds up logging out or an update.
 - **Protect Branch** works when GitHub already has a rule with that name. Shipdeck switches it on and adds what is missing, where it used to stop with “Name must be unique”.
 
 ## 1.0.0 - 2026-12-27

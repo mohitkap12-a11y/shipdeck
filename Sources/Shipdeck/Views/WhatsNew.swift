@@ -1,3 +1,4 @@
+import AppKit
 import ShipdeckCore
 import SwiftUI
 
@@ -54,7 +55,7 @@ struct ReleaseSheet: View {
             .padding(.horizontal, 24).padding(.vertical, 16)
         }
         .frame(width: 540)
-        .background(Theme.solidMuted).foregroundStyle(Theme.text).font(.system(size: 13))
+        .background(Theme.solidMuted).background(LetsQuit()).foregroundStyle(Theme.text).font(.system(size: 13))
         .onExitCommand { dismiss() }
         .onAppear { if Motion.isReduced || Spinner.isStill { isIn = true } else { withAnimation(Motion.enter.delay(0.12)) { isIn = true } } }
     }
@@ -111,5 +112,19 @@ struct UpdateButton: View {
             .buttonStyle(DeckButton(kind: .go))
             .help("Shipdeck \(updates.ready?.version ?? updates.found ?? "")")
             .transition(.opacity)
+    }
+}
+
+/// macOS keeps an app from quitting while a sheet is open. Notes to read are no reason for that: it would also hold up
+/// logging out, and the update that installs when Shipdeck quits.
+private struct LetsQuit: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { Probe() }
+    func updateNSView(_ view: NSView, context: Context) {}
+
+    private final class Probe: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            window?.preventsApplicationTerminationWhenModal = false
+        }
     }
 }
