@@ -4,18 +4,23 @@
   changelog.py latest                               the newest version in the file
   changelog.py check 1.0.0                          fails unless 1.0.0 has a date and notes. A beta needs no date
   changelog.py notes 1.0.0                          its notes, in Markdown
-  changelog.py appcast 1.0.0 BUILD URL LENGTH SIG   the feed the updater reads
+  changelog.py appcast 1.0.0 BUILD URL LENGTH SIG   the feed the updater reads. A beta is marked, so only copies that
+                                                    want betas see it
+  changelog.py beta 1.0.0 < TAGS                    the tag of the newest beta after 1.0.0, or nothing
+  changelog.py merge FULL.xml BETA.xml              one feed with the full version and the beta
   changelog.py page [1.0.0]                         the website's version history, up to 1.0.0. Without a version:
                                                     nothing is released yet, and the newest one is announced
 """
 import html
 import re
 import sys
+import xml.etree.ElementTree as xml
 from datetime import date, datetime, timezone
 from pathlib import Path
 
 FILE = Path(__file__).resolve().parent.parent / "CHANGELOG.md"
 SITE = "https://mohitkap12-a11y.github.io/shipdeck"
+SPARKLE = "{http://www.andymatuschak.org/xml-namespaces/sparkle}"
 
 
 def releases():
@@ -49,6 +54,7 @@ def appcast(version, build, url, length, signature):
     notes = find(version)[2]
     now = datetime.now(timezone.utc).strftime("%a, %d %b %Y %H:%M:%S +0000")
     e = html.escape
+    channel = "\n      <sparkle:channel>beta</sparkle:channel>" if "-beta." in version else ""
     return f"""<?xml version="1.0" encoding="utf-8"?>
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
   <channel>
@@ -57,7 +63,7 @@ def appcast(version, build, url, length, signature):
       <title>Shipdeck {e(version)}</title>
       <pubDate>{now}</pubDate>
       <sparkle:version>{e(build)}</sparkle:version>
-      <sparkle:shortVersionString>{e(version)}</sparkle:shortVersionString>
+      <sparkle:shortVersionString>{e(version)}</sparkle:shortVersionString>{channel}
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
       <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
       <description sparkle:format="markdown"><![CDATA[{notes}]]></description>
@@ -67,6 +73,26 @@ def appcast(version, build, url, length, signature):
   </channel>
 </rss>
 """
+
+
+def beta(newest, tags):
+    """The newest beta that leads to a version after `newest`. Older ones have nothing to offer any more."""
+    found = [(tuple(map(int, m.groups())), t) for t in tags if (m := re.fullmatch(r"v(\d+)\.(\d+)\.(\d+)-beta\.(\d+)", t))]
+    found = [f for f in found if list(f[0][:3]) > number(newest)]
+    return max(found)[1] if found else ""
+
+
+def merge(full, extra):
+    """Checked before it goes out: a wrong mark would send a beta to everyone, and a broken feed would cut everyone off."""
+    full, extra = Path(full).read_text(encoding="utf-8"), Path(extra).read_text(encoding="utf-8")
+    item = re.search(r"    <item>.*</item>\n", extra, flags=re.S)
+    if not item or full.count("  </channel>\n</rss>") != 1:
+        sys.exit("error: these are not two update feeds")
+    text = full.replace("  </channel>\n</rss>", item[0] + "  </channel>\n</rss>")
+    channels = [i.findtext(SPARKLE + "channel") for i in xml.fromstring(text.encode()).iter("item")]
+    if channels != [None, "beta"]:
+        sys.exit(f"error: the feed should offer one full version and one beta, not {channels}")
+    return text
 
 
 def inline(text):
@@ -149,6 +175,10 @@ if __name__ == "__main__":
         print(find(*rest)[2])
     elif what == "appcast":
         print(appcast(*rest), end="")
+    elif what == "beta":
+        print(beta(*rest, sys.stdin.read().split()))
+    elif what == "merge":
+        print(merge(*rest), end="")
     elif what == "page":
         print(page(*rest), end="")
     else:

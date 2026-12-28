@@ -61,8 +61,17 @@ git tag v1.1.0-beta.1 && git push origin v1.1.0-beta.1
 ```
 
 It is built, signed and notarized like a release, with the notes from `CHANGELOG.md`, and the version there can stay
-"Unreleased". GitHub lists it as a pre-release. The website and the update feed don't change, so nobody is offered it.
-Download it from its release page. A Mac with the beta updates to 1.1.0 by itself, once that is out.
+"Unreleased". GitHub lists it as a pre-release.
+
+Copies with **Get beta versions** on (Settings, General) update to it by themselves, and to 1.1.0 once that is out. All others
+never hear of it: the feed marks the beta with `<sparkle:channel>beta</sparkle:channel>`, and Sparkle skips marked entries
+unless the switch is on. The website keeps offering the last full release. Only the newest beta is in the feed, and it leaves
+when its full version is out.
+
+The switch is there since 1.1.0-beta.2. Older copies need that one, or a newer one, installed by hand from its release page.
+
+To take back a beta, delete its release on GitHub and run the Website workflow. Macs that have it keep it until a higher
+version comes.
 
 ## How updates reach people
 

@@ -97,6 +97,8 @@ public struct OutletReader: Sendable {
 
     /// Sparkle feeds, and the small files that Electron and Tauri apps read.
     static func feedVersions(_ text: String) -> [Version] {
+        // An entry with a channel, such as a beta, is not offered to everyone.
+        let text = text.components(separatedBy: "</item>").filter { !$0.contains("<sparkle:channel>") }.joined(separator: "</item>")
         let sparkle = text.matches(of: "shortVersionString(?:>|=\")\\s*([^<\"]+)").compactMap { Version($0[1]) }
         if !sparkle.isEmpty { return sparkle }
         return text.matches(of: "(?m)^\\s*\"?version\"?\\s*:\\s*[\"']?([0-9][0-9A-Za-z.-]*)").compactMap { Version($0[1]) }

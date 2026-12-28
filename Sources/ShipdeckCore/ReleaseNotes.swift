@@ -69,8 +69,11 @@ public enum ReleaseNotes {
 
     /// What changed for someone who had `old` and now has `new`. Skipped versions are included.
     public static func between(_ old: String, and new: String, in all: [Release]) -> [Release] {
-        all.filter { isNewer($0.version, than: old) && !isNewer($0.version, than: new) }
+        all.filter { (isNewer($0.version, than: old) || finishes($0.version, old)) && !isNewer($0.version, than: new) }
     }
+
+    /// Whether `new` is the full version that the beta `old` led to: 1.1.0 after 1.1.0-beta.2.
+    public static func finishes(_ new: String, _ old: String) -> Bool { !new.contains("-") && old.hasPrefix(new + "-beta.") }
 
     /// Compares by number, so 1.10.0 comes after 1.9.0. A pre-release suffix is left out.
     public static func isNewer(_ a: String, than b: String) -> Bool {

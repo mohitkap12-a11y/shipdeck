@@ -2,6 +2,8 @@
 # Proves that an installed Shipdeck can update itself, before anyone depends on it: takes the app that was just built,
 # makes an older copy of it, offers it the disk image from a feed on this machine and waits until the copy is new.
 #
+# With a beta, the older copy is the beta before it. It must ignore the new one until betas are switched on.
+#
 #   SPARKLE_PRIVATE=… scripts/test-update.sh <version> <disk image>
 #
 # It starts and quits Shipdeck and writes to its settings, so it runs on CI only.
@@ -11,10 +13,11 @@ cd "$(dirname "$0")/.."
 VERSION="$1" DMG="$2" ID=app.shipdeck.Shipdeck PORT=8123
 WORK="$(mktemp -d)"
 OLD="$WORK/Shipdeck.app" PLIST="$WORK/Shipdeck.app/Contents/Info.plist"
+case "$VERSION" in *-beta.*) FROM="${VERSION%%-*}-beta.0" ;; *) FROM=0.0.1 ;; esac
 trap 'kill "${SERVER:-0}" 2>/dev/null || true' EXIT
 
 ditto build/Shipdeck.app "$OLD"
-/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString 0.0.1" -c "Set :CFBundleVersion 0.0.1" \
+/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $FROM" -c "Set :CFBundleVersion ${FROM//-/}" \
   -c "Set :SUFeedURL http://127.0.0.1:$PORT/appcast.xml" \
   -c "Add :NSAppTransportSecurity dict" -c "Add :NSAppTransportSecurity:NSAllowsArbitraryLoads bool true" "$PLIST"
 if [ -n "${SIGN_IDENTITY:-}" ]; then codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$OLD"; else codesign --force --sign - "$OLD"; fi
@@ -45,8 +48,21 @@ give_up() {
   exit 1
 }
 
-defaults delete "$ID" 2>/dev/null || true
-defaults write "$ID" lastVersion 0.0.1
+fresh() { defaults delete "$ID" 2>/dev/null || true; defaults write "$ID" lastVersion "$FROM"; }
+fresh
+if [ "$FROM" != 0.0.1 ]; then
+  : > "$WORK/server.log"
+  open -n "$OLD"
+  for _ in $(seq 60); do grep -q "GET /appcast.xml" "$WORK/server.log" && break; sleep 1; done
+  grep -q "GET /appcast.xml" "$WORK/server.log" || give_up "the old version never read the feed"
+  sleep 15
+  if grep -q "GET /Shipdeck.dmg" "$WORK/server.log"; then give_up "it took a beta that nobody asked for"; fi
+  quit
+  for _ in $(seq 30); do pgrep -x Shipdeck >/dev/null || break; sleep 1; done
+  echo "Without the switch, $VERSION is not offered."
+  fresh
+  defaults write "$ID" getsBetas -bool true
+fi
 open -n "$OLD"
 for _ in $(seq 60); do grep -q "GET /Shipdeck.dmg" "$WORK/server.log" && break; sleep 1; done
 grep -q "GET /Shipdeck.dmg" "$WORK/server.log" || give_up "the old version never downloaded the new one"
@@ -65,4 +81,4 @@ pgrep -x Shipdeck >/dev/null || give_up "the new version does not start"
 [ "$(defaults read "$ID" lastVersion)" = "$VERSION" ] || give_up "the new version did not notice that it is new"
 screencapture -x "${SHOT:-$WORK/after.png}" 2>/dev/null || true
 quit
-echo "Updated 0.0.1 to $VERSION by itself."
+echo "Updated $FROM to $VERSION by itself."

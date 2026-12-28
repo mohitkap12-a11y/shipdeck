@@ -1,6 +1,7 @@
 name: Website
 
 # Puts `site` on GitHub Pages, together with the newest release: its disk image, the update feed and the version history.
+# A newer beta is in the feed too, for copies with "Get beta versions" on. The page itself never mentions it.
 on:
   public:
   push:
@@ -37,6 +38,17 @@ jobs:
           VERSION="${TAG#v}"
           gh release download "$TAG" --dir _site --pattern "Shipdeck-$VERSION.dmg" --pattern appcast.xml
           test -s "_site/Shipdeck-$VERSION.dmg" && test -s _site/appcast.xml
+          BETAS="$(gh release list --exclude-drafts --limit 100 --json tagName,isPrerelease --jq '.[] | select(.isPrerelease) | .tagName')"
+          BETA="$(python3 scripts/changelog.py beta "$VERSION" <<< "$BETAS")"
+          # The first beta came without a feed. Only a hand could have installed it.
+          if [ -n "$BETA" ] && gh release view "$BETA" --json assets --jq '.assets[].name' | grep -x appcast.xml > /dev/null; then
+            gh release download "$BETA" --dir "$RUNNER_TEMP/beta" --pattern "Shipdeck-${BETA#v}.dmg" --pattern appcast.xml
+            test -s "$RUNNER_TEMP/beta/Shipdeck-${BETA#v}.dmg"
+            python3 scripts/changelog.py merge _site/appcast.xml "$RUNNER_TEMP/beta/appcast.xml" > "$RUNNER_TEMP/both.xml"
+            mv "$RUNNER_TEMP/both.xml" _site/appcast.xml
+            mv "$RUNNER_TEMP/beta/Shipdeck-${BETA#v}.dmg" _site/
+            echo "Offering ${BETA#v} to those who want betas"
+          fi
           # An address that never changes and always holds the newest version, for links in posts and read-mes.
           cp "_site/Shipdeck-$VERSION.dmg" _site/Shipdeck.dmg
           python3 scripts/changelog.py page "$VERSION" > _site/changelog.html
@@ -69,7 +81,7 @@ jobs:
           for _ in $(seq 20); do
             if curl -fsSL "$SITE$FILE" -o button.dmg && curl -fsSL "${SITE}Shipdeck.dmg?$RANDOM" -o latest.dmg && cmp button.dmg _site/Shipdeck.dmg && cmp latest.dmg _site/Shipdeck.dmg; then
               echo "The button gives $FILE, $(stat -c%s button.dmg) bytes, the same as the newest release"
-              curl -fsSL "${SITE}appcast.xml?$RANDOM" | grep -E "shortVersionString|<enclosure"
+              curl -fsSL "${SITE}appcast.xml?$RANDOM" | grep -E "shortVersionString|<enclosure|sparkle:channel"
               exit 0
             fi
             sleep 10
