@@ -61,7 +61,8 @@ struct ProductsView: View {
                     if !store.dock.reading.isEmpty { ProgressView().controlSize(.small).padding(.top, 6).help("Asking GitHub") }
                     addMenu
                 }
-                if let problem = store.dock.problem, all.isEmpty { Text(problem).foregroundStyle(Theme.secondary) }
+                if all.isEmpty, let account = store.signedOut { Button("Sign In…") { store.signIn(account) }.buttonStyle(DeckButton(kind: .go)) }
+                else if let problem = store.dock.problem, all.isEmpty { Text(problem).foregroundStyle(Theme.secondary) }
                 if !all.isEmpty {
                     table(all)
                     lately(all)
@@ -78,12 +79,14 @@ struct ProductsView: View {
         if states.contains(.stopped) { return "A release stopped halfway" }
         let ready = states.filter { $0 == .ready }.count
         if ready > 0 { return ready == 1 ? "1 product is ready to ship" : "\(ready) products are ready to ship" }
+        if all.isEmpty, store.signedOut != nil { return "Sign in to see your products" }
         if all.isEmpty { return store.dock.wasRead.isEmpty && store.dock.problem == nil && !store.isDemo ? "Looking for your products" : "No products yet" }
         let blocked = states.filter { if case .blocked = $0 { true } else { false } }.count
         return blocked > 0 ? (blocked == 1 ? "1 product has something in its way" : "\(blocked) products have something in their way") : "Everything has shipped"
     }
 
     private func subline(_ all: [Repo]) -> String {
+        if all.isEmpty, let account = store.signedOut { return "\(account.login): \(DeckStore.why(store.health[account.id]))" }
         if all.isEmpty { return "Repositories with a release, a version tag or a release workflow appear here by themselves." }
         let merged = all.reduce(0) { $0 + (store.dock.waiting[$1.id]?.changes.count ?? 0) }, behind = all.filter { !store.behind($0.id).isEmpty }.count
         let first = merged == 0 ? "People have everything you merged." : merged == 1 ? "1 change has not reached anyone yet." : "\(merged) changes have not reached anyone yet."
