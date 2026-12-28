@@ -79,6 +79,13 @@ struct NextPage: View {
                 Button("Set Up…") { store.compose = .setup(repo) }.buttonStyle(DeckButton()).help("Where this product goes and how a release starts")
             }
             banner(next)
+            if let last = store.betas(repo.id)?.last {
+                HStack(spacing: 8) {
+                    IconView(icon: .tag, size: 14)
+                    Text("\(last) is the newest beta").monospacedDigit()
+                }
+                .foregroundStyle(Theme.secondary)
+            }
             if isWide {
                 HStack(alignment: .top, spacing: 24) {
                     notes(next, waiting).frame(maxWidth: .infinity, alignment: .leading)
@@ -98,6 +105,10 @@ struct NextPage: View {
             if checks == nil { ProgressView().controlSize(.small) } else { StateIcon(state: isReady ? .passed : bad > 0 ? .failed : .running) }
             (Text(title).fontWeight(.semibold) + Text("  \(detail)").foregroundStyle(Theme.secondary)).lineLimit(2)
             Spacer()
+            if next.version.extra == nil {
+                let hold = store.betaChecks(repo.id)?.first { $0.state == .bad || $0.state == .running }, beta = store.betas(repo.id)?.next
+                Button("Ship a Beta…") { store.compose = .beta(repo) }.buttonStyle(DeckButton()).disabled(beta == nil || hold != nil).help(hold?.title ?? beta.map { "Ship \($0) first, for testing" } ?? "Asking GitHub")
+            }
             Button("Ship \(next.version)…") { store.compose = .ship(repo) }.buttonStyle(DeckButton(kind: .go)).disabled(!isReady)
         }
         .padding(.horizontal, 14).padding(.vertical, 10).background(wash, in: RoundedRectangle(cornerRadius: 8)).overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(color.opacity(0.7)) }
@@ -246,9 +257,9 @@ struct ShipSteps {
 
     func title(_ step: ShipPlan.Step, isDone: Bool = false) -> String {
         switch step {
-        case .notes: isDone ? "Notes saved" : "Save the notes"
+        case .notes: plan.notesPath == nil ? (isDone ? "Version number saved" : "Save the version number") : isDone ? "Notes saved" : "Save the notes"
         case .tag: isDone ? "Tagged" : "Tag the commit"
-        case .release: isDone ? "GitHub release published" : "Publish the GitHub release"
+        case .release: plan.isBeta ? (isDone ? "Pre-release published" : "Publish a pre-release on GitHub") : isDone ? "GitHub release published" : "Publish the GitHub release"
         case .build: isDone ? "Built" : plan.opensAt == .publish ? "Build" : "Build and upload"
         case .publish: isDone ? "Published" : "Publish"
         }
@@ -257,19 +268,21 @@ struct ShipSteps {
     func detail(_ step: ShipPlan.Step) -> String {
         let p = plan.product
         switch step {
-        case .notes: return ([p.notesPath] + p.versionFiles.map(Optional.some)).compactMap { $0 }.joined(separator: ", ") + " on \(repo.defaultBranch), in one commit"
+        case .notes: return ([plan.notesPath] + p.versionFiles.map(Optional.some)).compactMap { $0 }.joined(separator: ", ") + " on \(repo.defaultBranch), in one commit"
         case .tag, .release: return "\(plan.tag) at \((plan.commit ?? (plan.writesFiles ? "" : plan.head)).prefix(7))".replacingOccurrences(of: " at $", with: " on that commit", options: .regularExpression)
         case .build: return "\(p.workflow?.file ?? "") on GitHub"
-        case .publish: return listed(p.outlets)
+        case .publish: return plan.isBeta ? "\(p.workflow?.file ?? "") decides where a beta goes" : listed(p.outlets)
         }
     }
 }
 
 struct OpenLine: View {
+    var isBeta = false
+
     var body: some View {
         HStack(spacing: 10) {
             Rectangle().fill(Theme.amber.opacity(0.5)).frame(height: 1)
-            Text("From here on, people can get it").font(.system(size: 12)).foregroundStyle(Theme.amber).fixedSize()
+            Text(isBeta ? "From here on, testers can get it" : "From here on, people can get it").font(.system(size: 12)).foregroundStyle(Theme.amber).fixedSize()
             Rectangle().fill(Theme.amber.opacity(0.5)).frame(height: 1)
         }
         .padding(.vertical, 4)
@@ -321,7 +334,7 @@ struct ShipProgress: View {
         return VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(steps.enumerated()), id: \.element) { i, step in
                 let state = plan.state(of: step, run: run, jobs: jobs)
-                if step == plan.opensAt { OpenLine().padding(.bottom, 12) }
+                if step == plan.opensAt { OpenLine(isBeta: plan.isBeta).padding(.bottom, 12) }
                 HStack(alignment: .top, spacing: 12) {
                     VStack(spacing: 4) {
                         StateIcon(state: state)
@@ -379,7 +392,7 @@ struct ShipProgress: View {
 
     private func side(_ isStuck: Bool, _ isOut: Bool) -> some View {
         VStack(alignment: .leading, spacing: 20) {
-            GoesTo(repo: repo, version: plan.version)
+            if plan.isBeta { Text("A beta. \(plan.version.finished) is still the next release.").fixedSize(horizontal: false, vertical: true) } else { GoesTo(repo: repo, version: plan.version) }
             if !isStuck { Text("You can close the window. Shipdeck goes on in the menu bar and tells you when it is out, or when it stops.").foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true) }
             else if isOut {
                 VStack(alignment: .leading, spacing: 10) {

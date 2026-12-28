@@ -111,6 +111,11 @@ public struct ReleaseWorkflow: Codable, Hashable, Sendable {
         return ReleaseWorkflow(path: path, name: file["name"]?.string ?? "", trigger: trigger, tags: tags, secrets: names("secrets").filter { $0 != "GITHUB_TOKEN" }, variables: names("vars"), usesEnvironment: protected, publishes: publishes)
     }
 
+    /// Whether the file says anything about betas. One that does not may send a beta to everyone.
+    public static func mentionsBetas(_ text: String) -> Bool {
+        text.split(separator: "\n").contains { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("#") && $0.range(of: "pre-?release|beta", options: [.regularExpression, .caseInsensitive]) != nil }
+    }
+
     /// Whether this tag starts the workflow. GitHub reads the patterns in order, and a later one with ! takes a tag out again.
     public func starts(on tag: String) -> Bool {
         guard trigger == .tag else { return true }

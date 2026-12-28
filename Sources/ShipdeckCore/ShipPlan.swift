@@ -23,12 +23,18 @@ public struct ReleaseFacts: Sendable {
     public var secrets: Set<String>?
     public var variables: Set<String>?
     public var issues: [Issue] = []
+    /// The numbers of the betas this version already has.
+    public var betas: [Int] = []
+    /// Whether the release workflow says anything about betas. nil when it could not be read.
+    public var mentionsBetas: Bool?
     public init() {}
 }
 
 public enum ReleaseChecks {
     public static func make(repo: Repo, product: Product, version: Version, last: Version?, notes: String, facts: ReleaseFacts, now: Date) -> [ReleaseCheck] {
         var out: [ReleaseCheck] = []
+        // A beta is there to find out what is wrong, so missing notes and open issues don't hold it up.
+        let isBeta = version.extra != nil
         let branch = repo.defaultBranch, tag = product.tagPrefix + version.description
 
         // Only what a push to the main branch started. A nightly job says nothing about this version.
@@ -42,7 +48,8 @@ public enum ReleaseChecks {
         else if out.isEmpty { out.append(ReleaseCheck("runs", .ok, "All checks passed on \(branch)", runs.count == 1 ? runs[0].name : "\(runs.count) workflows")) }
 
         let lines = notes.split(separator: "\n").filter { $0.trimmingCharacters(in: .whitespaces).hasPrefix("- ") || $0.trimmingCharacters(in: .whitespaces).hasPrefix("* ") }.count
-        if notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { out.append(ReleaseCheck("notes", .bad, "The notes are empty", "People read them to decide whether to update", fix: .notes)) }
+        if isBeta { out.append(ReleaseCheck("notes", .ok, "The change log stays as it is", "The notes wait for \(version.finished)")) }
+        else if notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { out.append(ReleaseCheck("notes", .bad, "The notes are empty", "People read them to decide whether to update", fix: .notes)) }
         else {
             let place = product.notesPath.map { "go to \($0) with today’s date" } ?? "go to the GitHub release"
             out.append(ReleaseCheck("notes", .ok, "The notes are written", (lines == 0 ? "They " : lines == 1 ? "1 line, " : "\(lines) lines, ") + place))
@@ -55,6 +62,10 @@ public enum ReleaseChecks {
         if let flow = product.workflow {
             if !flow.starts(on: tag) { out.append(ReleaseCheck("workflow", .bad, "\(flow.file) does not start on \(tag)", "It waits for \(flow.tags.joined(separator: ", "))", fix: .version)) }
             else { out.append(ReleaseCheck("workflow", .ok, "\(flow.file) builds it", flow.trigger == .tag ? "It starts when \(tag) is pushed" : "It starts when the release is published")) }
+
+            if isBeta, flow.starts(on: tag) {
+                out.append(facts.mentionsBetas == true ? ReleaseCheck("beta", .ok, "\(flow.file) knows betas", "It decides who gets this one") : ReleaseCheck("beta", .unsure, "\(flow.file) may send it to everyone", facts.mentionsBetas == nil ? "Shipdeck could not read it" : "It says nothing about betas"))
+            }
 
             let needed = flow.secrets.map { ($0, facts.secrets, "secret") } + flow.variables.map { ($0, facts.variables, "variable") }
             let missing = needed.filter { name, known, _ in known.map { !$0.contains(name) } ?? false }
@@ -69,6 +80,7 @@ public enum ReleaseChecks {
             }
         } else { out.append(ReleaseCheck("workflow", .unsure, "No workflow builds it", "Shipdeck tags the commit and writes the GitHub release")) }
 
+        if isBeta { return out }
         let blocking = facts.issues.filter { issue in issue.isOpen && issue.labels.contains { $0.name.range(of: "block", options: .caseInsensitive) != nil } }
         for issue in blocking.prefix(5) { out.append(ReleaseCheck("issue \(issue.number)", .bad, "#\(issue.number) is marked as blocking", issue.title, fix: .issue(issue.number))) }
         if blocking.isEmpty { out.append(ReleaseCheck("issues", .ok, "No open issue blocks it", facts.issues.isEmpty ? "Nothing is open" : "\(facts.issues.count) open, none with a “blocker” label")) }
@@ -107,7 +119,11 @@ public struct ShipPlan: Codable, Hashable, Sendable {
         self.repoID = repoID; self.version = version; self.tag = product.tagPrefix + version.description; self.notes = notes; self.date = date; self.product = product; self.head = head; self.startedAt = startedAt
     }
 
-    public var writesFiles: Bool { product.notesPath != nil || !product.versionFiles.isEmpty }
+    /// For testing, before the version itself.
+    public var isBeta: Bool { version.extra != nil }
+    /// The change log it writes to. A beta leaves it alone, so its notes are still there for the version itself.
+    public var notesPath: String? { isBeta ? nil : product.notesPath }
+    public var writesFiles: Bool { notesPath != nil || !product.versionFiles.isEmpty }
     public var message: String { "Release \(version)" }
     public var steps: [Step] {
         let first: [Step] = writesFiles ? [.notes] : []
@@ -203,7 +219,7 @@ extension GitHubClient {
         var plan = plan
         if plan.commit == nil {
             var files: [String: String] = [:]
-            if let path = plan.product.notesPath {
+            if let path = plan.notesPath {
                 let old = try await words(repo, path, ref: plan.head), new = Changelog.add(plan.version, date: plan.date, notes: plan.notes, to: old)
                 if new != old { files[path] = new }
             }
@@ -260,11 +276,20 @@ extension GitHubClient {
         return mine.union(try await read("organization-\(kind)") ?? [])
     }
 
+    /// The numbers of the tags like `v1.2.0-beta.3`.
+    public func betas(of tag: String, _ repo: Repo) async throws -> [Int] {
+        struct Ref: Decodable, Sendable { var ref: String }
+        let start = "\(tag)-beta."
+        do { return try await get("\(repo.path)/git/matching-refs/tags/\(Self.escape(start))", as: [Ref].self).value.compactMap { Int($0.ref.replacingOccurrences(of: "refs/tags/\(start)", with: "")) }.sorted() } catch GitHubError.notFound { return [] }
+    }
+
     public func releaseFacts(_ repo: Repo, _ product: Product, tag: String, head: String) async throws -> ReleaseFacts {
         var f = ReleaseFacts()
         do { f.runs = try await runs(repo, sha: head) } catch GitHubError.notFound {} catch GitHubError.forbidden {}
         f.isTagTaken = try await commit(ofTag: tag, repo) != nil
+        if Version.split(tag)?.version.extra == nil { f.betas = try await betas(of: tag, repo) }
         if let flow = product.workflow {
+            f.mentionsBetas = (try? await words(repo, flow.path, ref: head)).map(ReleaseWorkflow.mentionsBetas)
             f.secrets = flow.secrets.isEmpty ? [] : try await secretNames(repo)
             f.variables = flow.variables.isEmpty ? [] : try await variableNames(repo)
         }

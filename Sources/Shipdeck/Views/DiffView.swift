@@ -21,11 +21,13 @@ struct FilesView: View {
                 bar(scroll)
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionHeaders) {
-                        ForEach(files) { file in
+                        ForEach(Array(files.enumerated()), id: \.element.id) { i, file in
+                            // Folded files that follow each other are one list, without gaps.
+                            let isShut = isFolded(file), above = isShut && i > 0 && isFolded(files[i - 1]), below = isShut && i + 1 < files.count && isFolded(files[i + 1])
                             SwiftUI.Section {
-                                if !isFolded(file) { FileLines(file: file, pull: pull, threads: threads[file.path] ?? [], drafts: drafts[file.path] ?? [], writing: $writing) }
-                                Color.clear.frame(height: 14)
-                            } header: { header(file).id(file.path) }
+                                if !isShut { FileLines(file: file, pull: pull, threads: threads[file.path] ?? [], drafts: drafts[file.path] ?? [], writing: $writing) }
+                                Color.clear.frame(height: below ? 0 : 14)
+                            } header: { header(file, isShut, joinsAbove: above, joinsBelow: below).id(top(file)) }
                         }
                     }
                     .padding(.horizontal, 24).padding(.bottom, 24)
@@ -37,44 +39,48 @@ struct FilesView: View {
     /// Very long files start folded, as on GitHub.
     private func isFolded(_ file: FileChange) -> Bool { folded.contains(file.path) || (file.additions + file.deletions > 600 && !opened.contains(file.path)) }
 
-    private func toggle(_ file: FileChange) {
-        if isFolded(file) { folded.remove(file.path); opened.insert(file.path) } else { folded.insert(file.path) }
-    }
+    private func open(_ file: FileChange) { folded.remove(file.path); opened.insert(file.path) }
+    private func toggle(_ file: FileChange) { if isFolded(file) { open(file) } else { folded.insert(file.path) } }
+    /// Where a jump to the file lands. The file's own name already stands for its whole section.
+    private func top(_ file: FileChange) -> String { "top of \(file.path)" }
 
     private func bar(_ scroll: ScrollViewProxy) -> some View {
         HStack(spacing: 10) {
             Menu {
-                ForEach(files) { f in Button("\(f.path)   +\(f.additions) −\(f.deletions)") { folded.remove(f.path); scroll.scrollTo(f.path, anchor: .top) } }
+                ForEach(files) { f in Button("\(f.path)   +\(f.additions) −\(f.deletions)") { open(f); scroll.scrollTo(top(f), anchor: .top) } }
             } label: { HStack(spacing: 6) { IconView(icon: .file, size: 14); Text(files.count == 1 ? "1 file" : "\(files.count) files"); IconView(icon: .chevron, size: 12) } }
                 .menuStyle(.button).buttonStyle(DeckButton()).menuIndicator(.hidden).fixedSize().help("Jump to a file")
             Text("+\(files.reduce(0) { $0 + $1.additions })").foregroundStyle(Theme.green).fontWeight(.medium)
             Text("−\(files.reduce(0) { $0 + $1.deletions })").foregroundStyle(Theme.red).fontWeight(.medium)
             Spacer()
-            let allFolded = files.allSatisfy(isFolded)
-            Button(allFolded ? "Unfold All" : "Fold All") { if allFolded { folded = []; opened = Set(files.map(\.path)) } else { folded = Set(files.map(\.path)) } }.buttonStyle(DeckButton())
+            Button("Expand All") { folded = []; opened = Set(files.map(\.path)) }.buttonStyle(DeckButton()).disabled(!files.contains(where: isFolded)).help("Show the changes in every file")
+            Button("Fold All") { folded = Set(files.map(\.path)) }.buttonStyle(DeckButton()).disabled(files.allSatisfy(isFolded)).help("Show only the names of the files")
         }
         .monospacedDigit().padding(.horizontal, 24).padding(.vertical, 10)
     }
 
-    private func header(_ file: FileChange) -> some View {
-        HStack(spacing: 8) {
+    private func header(_ file: FileChange, _ isShut: Bool, joinsAbove: Bool, joinsBelow: Bool) -> some View {
+        let up: CGFloat = joinsAbove ? 0 : 8, down: CGFloat = isShut && !joinsBelow ? 8 : 0
+        let shape = UnevenRoundedRectangle(topLeadingRadius: up, bottomLeadingRadius: down, bottomTrailingRadius: down, topTrailingRadius: up)
+        return HStack(spacing: 8) {
             Button { toggle(file) } label: {
                 HStack(spacing: 8) {
-                    IconView(icon: .chevron, size: 12).foregroundStyle(Theme.secondary).rotationEffect(.degrees(isFolded(file) ? -90 : 0))
+                    IconView(icon: .chevron, size: 12).foregroundStyle(Theme.secondary).rotationEffect(.degrees(isShut ? -90 : 0))
                     Text((file.oldPath.map { "\($0) → " } ?? "") + file.path).font(.system(size: 12, weight: .medium, design: .monospaced)).lineLimit(1).truncationMode(.head)
                     if file.status == .added || file.status == .removed || file.status == .renamed { Text(file.status == .added ? "New" : file.status == .removed ? "Deleted" : "Renamed").caption() }
                     Spacer(minLength: 4)
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.plain).accessibilityValue(isShut ? "Folded" : "Open")
             Text("+\(file.additions)").foregroundStyle(Theme.green)
             Text("−\(file.deletions)").foregroundStyle(Theme.red)
             IconButton(icon: .copy, help: "Copy path") { copy(file.path) }
         }
         .font(.system(size: 12)).monospacedDigit().padding(.leading, 12).padding(.trailing, 4).frame(height: 36)
-        .background(Theme.muted, in: UnevenRoundedRectangle(topLeadingRadius: 8, topTrailingRadius: 8))
-        .overlay { UnevenRoundedRectangle(topLeadingRadius: 8, topTrailingRadius: 8).strokeBorder(Theme.border) }
+        .background(Theme.muted, in: shape)
+        // Its lower edge lies under the upper edge of the next one, so there is one line between them.
+        .overlay { shape.strokeBorder(Theme.border).padding(.bottom, joinsBelow ? -1 : 0) }
         .background(Theme.canvas)
     }
 }
@@ -87,17 +93,26 @@ private struct FileLines: View {
     let drafts: [DraftComment]
     @Binding var writing: FilesView.Spot?
 
+    /// A line's number alone is not enough: all files share one lazy stack, and with the same number in two of them it draws only one.
+    private struct Row: Identifiable {
+        struct ID: Hashable { let path: String; let number: Int }
+        let id: ID
+        let line: DiffLine
+    }
+
     var body: some View {
         let lines = Diffs.lines(file)
         if lines.isEmpty {
             Text(file.patch == nil && file.additions + file.deletions > 0 ? "GitHub does not send changes this large." : file.status == .renamed ? "Renamed without changes." : "A binary file, or nothing to show.")
                 .foregroundStyle(Theme.secondary).padding(16).frame(maxWidth: .infinity, alignment: .leading).overlay { Rectangle().strokeBorder(Theme.border) }
         }
-        ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-            let spot = spot(line)
-            DiffRow(line: line, path: file.path, comment: pull == nil || spot == nil ? nil : { writing = spot })
-                .overlay(alignment: .leading) { Rectangle().fill(Theme.border).frame(width: 1) }.overlay(alignment: .trailing) { Rectangle().fill(Theme.border).frame(width: 1) }
-            if let pull, let spot { under(spot, pull) }
+        ForEach(lines.enumerated().map { Row(id: .init(path: file.path, number: $0), line: $1) }) { row in
+            let spot = spot(row.line)
+            VStack(alignment: .leading, spacing: 0) {
+                DiffRow(line: row.line, path: file.path, comment: pull == nil || spot == nil ? nil : { writing = spot })
+                    .overlay(alignment: .leading) { Rectangle().fill(Theme.border).frame(width: 1) }.overlay(alignment: .trailing) { Rectangle().fill(Theme.border).frame(width: 1) }
+                if let pull, let spot { under(spot, pull) }
+            }
         }
         ForEach(threads.filter { t in !lines.contains { matches(t, $0) } }) { thread in if let pull { ThreadCard(thread: thread, pull: pull, showsCode: true).padding(12).overlay { Rectangle().strokeBorder(Theme.border) } } }
         if !lines.isEmpty { Rectangle().fill(Theme.border).frame(height: 1) }

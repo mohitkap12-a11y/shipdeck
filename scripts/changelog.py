@@ -2,7 +2,7 @@
 """Turns CHANGELOG.md into everything that shows it.
 
   changelog.py latest                               the newest version in the file
-  changelog.py check 1.0.0                          fails unless 1.0.0 has a date and notes
+  changelog.py check 1.0.0                          fails unless 1.0.0 has a date and notes. A beta needs no date
   changelog.py notes 1.0.0                          its notes, in Markdown
   changelog.py appcast 1.0.0 BUILD URL LENGTH SIG   the feed the updater reads
   changelog.py page [1.0.0]                         the website's version history, up to 1.0.0. Without a version:
@@ -37,7 +37,7 @@ def number(version):
 
 def check(version):
     _, day, notes = find(version)
-    if not re.fullmatch(r"\d{4}-\d\d-\d\d", day):
+    if "-" not in version and not re.fullmatch(r"\d{4}-\d\d-\d\d", day):
         sys.exit(f"error: write the release date in CHANGELOG.md: '## {version} - {date.today()}'")
     if not notes or "### " not in notes:
         sys.exit(f"error: {version} has no notes in CHANGELOG.md")

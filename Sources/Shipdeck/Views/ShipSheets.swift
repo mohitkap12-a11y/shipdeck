@@ -7,17 +7,28 @@ import UniformTypeIdentifiers
 struct ShipSheet: View {
     @Environment(DeckStore.self) private var store
     let repo: Repo
+    /// The next version's beta, instead of the version itself.
+    var isBeta = false
 
     var body: some View {
         if let next = store.next(repo.id), let product = store.dock.products[repo.id], let head = store.dock.waiting[repo.id]?.head {
-            let plan = ShipPlan(repoID: repo.id, version: next.version, notes: store.notes(repo.id), date: "", product: product, head: head, startedAt: store.now)
+            let version = isBeta ? store.betas(repo.id)?.next ?? next.version.beta(1) : next.version
+            let plan = ShipPlan(repoID: repo.id, version: version, notes: store.notes(repo.id), date: "", product: product, head: head, startedAt: store.now)
             let words = ShipSteps(repo: repo, plan: plan), steps = plan.steps, opens = (steps.firstIndex(of: plan.opensAt) ?? 0) + 1
-            let checks = store.releaseChecks(repo.id), isReady = checks.map { !$0.contains { $0.state == .bad || $0.state == .running } } ?? false
-            SheetFrame(title: "Ship \(repo.name) \(next.version)?", button: "Ship \(next.version)", isReady: isReady, width: 500, send: { store.startShip(repo) }) {
+            let checks = isBeta ? store.betaChecks(repo.id) : store.releaseChecks(repo.id), isReady = checks.map { !$0.contains { $0.state == .bad || $0.state == .running } } ?? false
+            SheetFrame(title: "Ship \(repo.name) \(version)?", button: "Ship \(version)", isReady: isReady, width: 500, send: { store.startShip(repo, version) }) {
+                if plan.isBeta { Text("A beta, to test before everyone gets \(version.finished). That stays the next release, with its notes and change log.").fixedSize(horizontal: false, vertical: true) }
+                if let open = checks?.first(where: { $0.id == "beta" && $0.state == .unsure }) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        IconView(icon: .alert, size: 14).foregroundStyle(Theme.amber)
+                        (Text(open.title).fontWeight(.semibold) + Text(". \(open.detail), so look at it before you ship.").foregroundStyle(Theme.secondary)).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
                 Text(opens == 1 ? "People can get it as soon as you say yes." : "This happens in this order. Nobody has it before step \(opens), and you can stop until then.").foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
                 VStack(alignment: .leading, spacing: 14) {
                     ForEach(Array(steps.enumerated()), id: \.element) { i, step in
-                        if step == plan.opensAt { OpenLine() }
+                        if step == plan.opensAt { OpenLine(isBeta: plan.isBeta) }
                         HStack(alignment: .top, spacing: 12) {
                             Text("\(i + 1)").font(.system(size: 12, weight: .semibold)).monospacedDigit().frame(width: 22, height: 22).overlay { Circle().strokeBorder(Theme.border) }
                             VStack(alignment: .leading, spacing: 2) {
