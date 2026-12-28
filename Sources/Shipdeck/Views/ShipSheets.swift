@@ -22,8 +22,8 @@ struct ShipSheet: View {
             }()
             let words = ShipSteps(repo: repo, plan: plan), steps = plan.steps, opens = (steps.firstIndex(of: plan.opensAt) ?? 0) + 1
             let checks = isBeta ? store.betaChecks(repo.id) : store.releaseChecks(repo.id), isReady = checks.map { !$0.contains { $0.state == .bad || $0.state == .running } } ?? false
-            // The notes of a beta wait for the version itself, unless its GitHub release shows them.
-            if !plan.isBeta || plan.opensAt == .release, reviewed != plan.notes {
+            // A beta leaves the change log alone, but its GitHub release can show the notes. It may also go without any.
+            if !plan.isBeta || !plan.notes.isEmpty, reviewed != plan.notes {
                 NotesReview(repo: repo, plan: plan) { reviewed = $0 }
             } else {
                 ShipFrame(title: "Ship \(repo.name) \(version)?", button: "Ship \(version)", isReady: isReady, canGoBack: reviewed != nil, back: { reviewed = nil }, send: { store.startShip(repo, version) }) {
@@ -95,7 +95,7 @@ private struct NotesReview: View {
             // What gets the yes is always what was on screen as people see it, never the raw text.
             if isEditing { isEditing = false } else { agree(plan.notes) }
         }) {
-            Text(isLog ? "This goes into \(plan.notesPath ?? "") when you ship. Read it once, and change what is not right." : "This goes on the GitHub release when you ship. Read it once, and change what is not right.")
+            Text(isLog ? "This goes into \(plan.notesPath ?? "") when you ship. Read it once, and change what is not right." : plan.isBeta ? "Testers read this on the GitHub release, unless your workflow writes its own notes there. \(plan.version.finished) starts with the same notes." : "This goes on the GitHub release when you ship. Read it once, and change what is not right.")
                 .foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 10) {
                 Picker("Mode", selection: $isEditing) { Text("Preview").tag(false); Text("Edit").tag(true) }.pickerStyle(.segmented).labelsHidden().fixedSize()
