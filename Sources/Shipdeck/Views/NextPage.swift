@@ -117,7 +117,7 @@ struct NextPage: View {
     // MARK: Notes
 
     private func notes(_ next: NextRelease, _ waiting: Unshipped) -> some View {
-        let id = repo.id, isMine = store.dock.drafts[id]?.notes != nil && store.dock.drafts[id]?.since == waiting.since, text = store.notes(id)
+        let id = repo.id, isMine = store.hasOwnNotes(id), text = store.notes(id)
         return VStack(alignment: .leading, spacing: 10) {
             VStack(spacing: 0) {
                 HStack {

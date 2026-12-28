@@ -12,6 +12,7 @@ Shipdeck now ships your products too: it drafts the release, says what is in the
 - **Products.** Every app, package or site you release in one list: the version people have, what is merged but not out yet, and whether it is ready to ship.
 - **The next release, prepared.** Shipdeck picks the version number, writes the notes from what you merged, and leaves out what nobody would notice. Change either one before you ship.
 - **Checks with a fix beside them.** A failing run, a missing secret, an open blocker or a version that is taken: each has its button, and Ship waits until they are clear.
+- **Read it before it goes out.** Ship first shows the change log the way people will see it. Change it right there, and only then go on.
 - **Ship with one yes.** A sheet lists every step in order and shows from which one on people can get it. Then you watch it live, and can stop it.
 - **Go on after a failure.** When a release stops halfway, you see the error and whether anyone has it already. Continue from the same step, or take the tag back.
 - **Is it really out?** Shipdeck asks your website, update feed, Homebrew, npm, PyPI, crates.io, Docker Hub and GitHub which version people get there, and tells you once when all of them have the new one.

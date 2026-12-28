@@ -34,6 +34,8 @@ struct SheetFrame<Content: View, Extra: View>: View {
     let button: String
     let isReady: Bool
     var width: CGFloat = 640
+    /// The button leads to the next step instead of closing the sheet.
+    var staysOpen = false
     let send: () -> Void
     @ViewBuilder let content: Content
     @ViewBuilder let extra: Extra
@@ -46,7 +48,7 @@ struct SheetFrame<Content: View, Extra: View>: View {
                 extra
                 Spacer()
                 Button("Cancel") { dismiss() }.buttonStyle(DeckButton()).keyboardShortcut(.cancelAction)
-                Button(button) { dismiss(); send() }.buttonStyle(DeckButton(kind: .go)).disabled(!isReady).keyboardShortcut(.return, modifiers: .command)
+                Button(button) { if !staysOpen { dismiss() }; send() }.buttonStyle(DeckButton(kind: .go)).disabled(!isReady).keyboardShortcut(.return, modifiers: .command)
             }
         }
         .padding(24).frame(width: width)

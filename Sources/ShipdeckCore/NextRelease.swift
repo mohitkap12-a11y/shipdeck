@@ -207,6 +207,13 @@ public enum Changelog {
         headings(text.components(separatedBy: "\n")).contains { $0.version == version && !$0.isOpen }
     }
 
+    /// Only the part about this version, exactly as `add` writes it.
+    public static func entry(_ version: Version, date: String, notes: String, in text: String?) -> String {
+        let lines = add(version, date: date, notes: notes, to: text).components(separatedBy: "\n"), all = headings(lines)
+        guard let at = all.firstIndex(where: { $0.version == version }) else { return notes }
+        return lines[all[at].line] + "\n\n" + body(lines, all, at)
+    }
+
     /// Writes the version with its date and notes on top, the way the file writes its other versions.
     public static func add(_ version: Version, date: String, notes: String, to text: String?) -> String {
         guard let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return "# Changelog\n\n## \(version) - \(date)\n\n\(notes)\n" }

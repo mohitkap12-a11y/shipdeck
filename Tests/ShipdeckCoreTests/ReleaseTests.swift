@@ -83,6 +83,14 @@ final class ReleaseTests: XCTestCase {
         XCTAssertEqual(Changelog.add(v("0.9.3"), date: "2026-12-27", notes: "- X", to: "# v0.9.2 (2026-01-02)\n\n### Fixed\n- 1.0 is near\n"), "# v0.9.3 (2026-12-27)\n\n- X\n\n# v0.9.2 (2026-01-02)\n\n### Fixed\n- 1.0 is near\n")
         XCTAssertEqual(Changelog.add(v("1.1.0"), date: "2026-12-27", notes: "- X", to: "## [1.0.0](https://x.y/compare/a...b) (2026-01-02)\n- Y\n"), "## [1.1.0] (2026-12-27)\n\n- X\n\n## [1.0.0](https://x.y/compare/a...b) (2026-01-02)\n- Y\n")
         XCTAssertEqual(Changelog.add(v("1.0.0"), date: "2026-12-27", notes: "- X", to: nil), "# Changelog\n\n## 1.0.0 - 2026-12-27\n\n- X\n")
+
+        // What someone reviews is the same text that `add` writes, without the rest of the file.
+        XCTAssertEqual(Changelog.entry(v("1.3.0"), date: "2026-12-27", notes: "Better.\n\n### New\n- Draft\n", in: keep), "## [1.3.0] - 2026-12-27\n\nBetter.\n\n### New\n- Draft")
+        XCTAssertEqual(Changelog.entry(v("1.0.0"), date: "2026-12-27", notes: "- X", in: nil), "## 1.0.0 - 2026-12-27\n\n- X")
+        for (version, text) in [("1.3.0", keep), ("0.9.3", "# v0.9.2 (2026-01-02)\n\n- Y\n"), ("1.1.0", "## 1.1.0 - Unreleased\n\n- Old draft\n\n## 1.0.0 - 2026-01-02\n- Y\n")] {
+            let entry = Changelog.entry(v(version), date: "2026-12-27", notes: "- X", in: text)
+            XCTAssertTrue(Changelog.add(v(version), date: "2026-12-27", notes: "- X", to: text).contains(entry + "\n"), entry)
+        }
         XCTAssertEqual(Changelog.add(v("1.0.0"), date: "2026-12-27", notes: "- X", to: "# History\n\nHello.\n"), "# History\n\nHello.\n\n## 1.0.0 - 2026-12-27\n\n- X\n")
         XCTAssertNil(Changelog.open(in: "# Changelog\n\n## Unreleased\n\n## 1.0.0\n- a", after: v("1.0.0")))
     }

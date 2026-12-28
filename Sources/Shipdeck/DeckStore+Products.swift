@@ -319,15 +319,23 @@ extension DeckStore {
 
     // MARK: Shipping
 
-    /// Ships the next version, or another one such as its beta.
-    func startShip(_ repo: Repo, _ version: Version? = nil) {
-        guard let version = version ?? next(repo.id)?.version, let product = dock.products[repo.id], let head = dock.waiting[repo.id]?.head, dock.plans[repo.id].map({ $0.finishedAt != nil }) ?? true else { return }
+    /// The way change logs write it.
+    var today: String {
         let day = DateFormatter()
         day.locale = Locale(identifier: "en_US_POSIX")
         day.dateFormat = "yyyy-MM-dd"
+        return day.string(from: now)
+    }
+
+    /// Whether the notes are someone's own words instead of the ones from the change log or the merged changes.
+    func hasOwnNotes(_ id: Repo.ID) -> Bool { dock.drafts[id]?.notes != nil && dock.drafts[id]?.since == dock.waiting[id]?.since }
+
+    /// Ships the next version, or another one such as its beta.
+    func startShip(_ repo: Repo, _ version: Version? = nil) {
+        guard let version = version ?? next(repo.id)?.version, let product = dock.products[repo.id], let head = dock.waiting[repo.id]?.head, dock.plans[repo.id].map({ $0.finishedAt != nil }) ?? true else { return }
         dock.runs[repo.id] = nil
         dock.announced[repo.id] = nil
-        var plan = ShipPlan(repoID: repo.id, version: version, notes: notes(repo.id), date: day.string(from: now), product: product, head: head, startedAt: now)
+        var plan = ShipPlan(repoID: repo.id, version: version, notes: notes(repo.id), date: today, product: product, head: head, startedAt: now)
         plan.viaPull = dock.facts[repo.id]?.facts.main.needsPull
         dock.plans[repo.id] = plan
         dock.save(now: true)
