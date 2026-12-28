@@ -27,6 +27,14 @@ final class ReleaseTests: XCTestCase {
         XCTAssertEqual(v("2.0.0-beta.2").next(.patch), v("2.0.0"))
     }
 
+    func testBetaVersions() {
+        XCTAssertEqual(v("1.3.0").beta(2), v("1.3.0-beta.2"))
+        XCTAssertEqual(v("1.3.0-beta.2").betaNumber, 2)
+        XCTAssertNil(v("1.3.0-rc1").betaNumber)
+        XCTAssertNil(v("1.3.0").betaNumber)
+        XCTAssertEqual(v("1.3.0-beta.2").finished, v("1.3.0"))
+    }
+
     // MARK: Notes
 
     func testNotesFromTitles() {
@@ -182,7 +190,59 @@ final class ReleaseTests: XCTestCase {
         XCTAssertEqual(checks("1.1.0").map(\.state), [.running, .ok, .bad, .ok, .unsure, .ok])
     }
 
+    func testABetaIsNotHeldUpByWhatItIsFor() {
+        var facts = ReleaseFacts()
+        facts.runs = [run(1, .passed)]
+        facts.secrets = ["CERT", "CERT_PASSWORD"]
+        facts.variables = ["PUBLIC_KEY"]
+        facts.issues = [Issue(repoID: repo().id, number: 9, title: "Data loss", body: "", html: nil, author: "x", labels: [RepoLabel(name: "Blocker", color: "f00")], assignees: [], comments: 0, createdAt: t0, updatedAt: t0, webURL: repo().webURL)]
+        let product = Product(workflow: ReleaseWorkflow.read(path: ".github/workflows/release.yml", text: flow), notesPath: "CHANGELOG.md")
+        func checks() -> [ReleaseCheck] { ReleaseChecks.make(repo: repo(), product: product, version: v("1.3.0-beta.1"), last: v("1.2.0"), notes: "", facts: facts, now: t0) }
+        XCTAssertFalse(checks().contains { $0.state == .bad })
+        XCTAssertEqual(checks().first { $0.id == "beta" }?.state, .unsure, "a workflow that says nothing about betas may send it to everyone")
+        facts.mentionsBetas = true
+        XCTAssertEqual(checks().first { $0.id == "beta" }?.state, .ok)
+        facts.runs = [run(2, .failed)]
+        XCTAssertEqual(checks().filter { $0.state == .bad }.compactMap(\.fix), [.rerun(run: 2)], "broken code is no beta")
+        XCTAssertFalse(ReleaseWorkflow.mentionsBetas(flow + "\n# no beta yet"))
+        XCTAssertTrue(ReleaseWorkflow.mentionsBetas("run: gh release create x --prerelease"))
+    }
+
     // MARK: The plan
+
+    func testABetaLeavesTheChangeLogAlone() async throws {
+        let github = FakeGitHub(), client = GitHubClient(token: "t", transport: github)
+        let flows = Product(workflow: ReleaseWorkflow.read(path: ".github/workflows/release.yml", text: flow), notesPath: "CHANGELOG.md")
+        func plan(_ product: Product) -> ShipPlan { ShipPlan(repoID: repo().id, version: v("1.3.0-beta.1"), notes: "- New", date: "2026-12-28", product: product, head: "abc", startedAt: t0) }
+        XCTAssertEqual(plan(flows).steps, [.tag, .build, .publish])
+        var next = try await client.advance(plan(flows), repo())
+        XCTAssertEqual(next.commit, "abc", "nothing is written to the main branch")
+        XCTAssertTrue(github.requests.isEmpty)
+        github.on("POST", "/repos/me/demo/git/refs", .init(status: 201, body: "{}"))
+        next = try await client.advance(next, repo())
+        XCTAssertTrue(String(decoding: github.requests.last!.httpBody!, as: UTF8.self).contains("v1.3.0-beta.1"))
+
+        // Without a workflow, GitHub has to be told that it is a pre-release. Otherwise it becomes the newest version.
+        var simple = plan(Product(notesPath: "CHANGELOG.md"))
+        XCTAssertEqual(simple.steps, [.release])
+        github.on("POST", "/repos/me/demo/releases", .init(status: 201, body: "{}"))
+        simple = try await client.advance(try await client.advance(simple, repo()), repo())
+        let sent = try XCTUnwrap(JSONSerialization.jsonObject(with: github.requests.last!.httpBody!) as? [String: Any])
+        XCTAssertEqual(sent["prerelease"] as? Bool, true)
+        XCTAssertNotNil(simple.taggedAt)
+
+        // A package keeps its version in a file, so that one changes.
+        XCTAssertEqual(plan(Product(notesPath: "CHANGELOG.md", versionFiles: ["package.json"])).steps, [.notes, .release])
+    }
+
+    func testCountsTheBetasOfAVersion() async throws {
+        let github = FakeGitHub(), client = GitHubClient(token: "t", transport: github)
+        var got = try await client.betas(of: "v1.3.0", repo())
+        XCTAssertEqual(got, [])
+        github.on("GET", "/repos/me/demo/git/matching-refs/tags/v1.3.0-beta.", .init(body: #"[{"ref":"refs/tags/v1.3.0-beta.10"},{"ref":"refs/tags/v1.3.0-beta.2"},{"ref":"refs/tags/v1.3.0-beta.2-old"}]"#))
+        got = try await client.betas(of: "v1.3.0", repo())
+        XCTAssertEqual(got, [2, 10])
+    }
 
     func testAPlanGoesOnWhereItWas() async throws {
         let github = FakeGitHub(), client = GitHubClient(token: "t", transport: github)

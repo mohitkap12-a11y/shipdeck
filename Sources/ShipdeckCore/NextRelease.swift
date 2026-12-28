@@ -9,6 +9,11 @@ public struct Version: Hashable, Codable, Comparable, CustomStringConvertible, S
     public var extra: String?
     public var description: String { numbers.map(String.init).joined(separator: ".") + (extra.map { "-\($0)" } ?? "") }
 
+    /// The version a beta leads to: 2.0.0 for 2.0.0-beta.1.
+    public var finished: Version { Version(numbers) }
+    public func beta(_ n: Int) -> Version { Version(numbers, extra: "beta.\(n)") }
+    public var betaNumber: Int? { extra.flatMap { $0.hasPrefix("beta.") ? Int($0.dropFirst(5)) : nil } }
+
     public init(_ numbers: [Int], extra: String? = nil) { self.numbers = numbers; self.extra = extra }
 
     /// What someone typed. nil when it is not a version.

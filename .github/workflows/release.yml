@@ -1,6 +1,7 @@
 name: Release
 
 # A tag vX.Y.Z on main builds, signs, notarizes and publishes that version (docs/release.md).
+# A tag vX.Y.Z-beta.N does the same as a pre-release on GitHub only: no website, no update feed.
 # Run by hand from the Actions tab, it is a rehearsal: everything except publishing, for the newest version in CHANGELOG.md.
 #
 # Secrets:  DEVELOPER_ID_CERT_P12_BASE64, DEVELOPER_ID_CERT_PASSWORD,
@@ -39,7 +40,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$IS_RELEASE" = true ]; then
-            [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::$GITHUB_REF_NAME is not a version like v1.0.0"; exit 1; }
+            [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$ ]] || { echo "::error::$GITHUB_REF_NAME is not a version like v1.0.0 or v1.0.0-beta.1"; exit 1; }
             VERSION="${GITHUB_REF_NAME#v}"
             scripts/changelog.py check "$VERSION"
           else
@@ -143,13 +144,17 @@ jobs:
           scripts/changelog.py appcast "$VERSION" "$BUILD" "https://mohitkap12-a11y.github.io/shipdeck/Shipdeck-$VERSION.dmg" "$(stat -f%z "$DMG")" "$SIGNATURE" > dist/appcast.xml
           xmllint --noout dist/appcast.xml
           (cd dist && shasum -a 256 "Shipdeck-$VERSION.dmg" > SHA256SUMS)
-          { scripts/changelog.py notes "$VERSION"; printf "\n### Install\nOpen the disk image and drag Shipdeck to Applications. Needs macOS 14 or later on Apple silicon. Signed and notarized by Apple.\n\nEvery version: https://mohitkap12-a11y.github.io/shipdeck/changelog.html\n"; } > "$RUNNER_TEMP/notes.md"
+          # A beta is offered to nobody, so it carries no feed.
+          case "$VERSION" in *-beta.*) rm dist/appcast.xml; printf 'A beta, for testing. When the version itself is out, it updates to that.\n\n' ;; esac > "$RUNNER_TEMP/notes.md"
+          { scripts/changelog.py notes "$VERSION"; printf "\n### Install\nOpen the disk image and drag Shipdeck to Applications. Needs macOS 14 or later on Apple silicon. Signed and notarized by Apple.\n\nEvery version: https://mohitkap12-a11y.github.io/shipdeck/changelog.html\n"; } >> "$RUNNER_TEMP/notes.md"
 
       - name: Create the GitHub release
         if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/Shipdeck-"$VERSION".dmg dist/appcast.xml dist/SHA256SUMS --title "Shipdeck $VERSION" --notes-file "$RUNNER_TEMP/notes.md" --verify-tag
+        run: |
+          case "$VERSION" in *-beta.*) IS_BETA=true ;; *) IS_BETA=false ;; esac
+          gh release create "$GITHUB_REF_NAME" dist/* --prerelease="$IS_BETA" --title "Shipdeck $VERSION" --notes-file "$RUNNER_TEMP/notes.md" --verify-tag
 
       - name: Keep the rehearsal's disk image
         if: github.event_name != 'push'
@@ -167,7 +172,7 @@ jobs:
   publish:
     name: Publish on the website
     needs: build
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && !contains(github.ref_name, '-beta.')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:

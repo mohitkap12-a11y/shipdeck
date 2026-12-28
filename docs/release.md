@@ -52,6 +52,18 @@ The workflow tests, builds, signs, notarizes, lets an older copy update itself t
 release and puts the disk image and the update feed on the website. The download button, the version history page and the
 update in the app follow from that.
 
+## A beta first
+
+To test the next version before everyone gets it, press **Ship a Beta…** on the Next release page in Shipdeck, or tag it:
+
+```bash
+git tag v1.1.0-beta.1 && git push origin v1.1.0-beta.1
+```
+
+It is built, signed and notarized like a release, with the notes from `CHANGELOG.md`, and the version there can stay
+"Unreleased". GitHub lists it as a pre-release. The website and the update feed don't change, so nobody is offered it.
+Download it from its release page. A Mac with the beta updates to 1.1.0 by itself, once that is out.
+
 ## How updates reach people
 
 People get Shipdeck and its updates from the website, not from this repository. The Website workflow copies the newest

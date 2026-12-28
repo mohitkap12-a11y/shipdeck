@@ -67,9 +67,29 @@ extension DeckStore {
     }
 
     /// nil while GitHub has not answered for this commit and version.
+    private func facts(_ id: Repo.ID, _ version: Version) -> Dock.Facts? {
+        guard let product = dock.products[id], let known = dock.facts[id], known.head == dock.waiting[id]?.head, known.tag == product.tagPrefix + version.description else { return nil }
+        return known
+    }
+
     func releaseChecks(_ id: Repo.ID) -> [ReleaseCheck]? {
-        guard let repo = repos[id], let product = dock.products[id], let next = next(id), let known = dock.facts[id], known.head == dock.waiting[id]?.head, known.tag == product.tagPrefix + next.version.description else { return nil }
+        guard let repo = repos[id], let product = dock.products[id], let next = next(id), let known = facts(id, next.version) else { return nil }
         return ReleaseChecks.make(repo: repo, product: product, version: next.version, last: dock.latest[id]?.version, notes: notes(id), facts: known.facts, now: known.at)
+    }
+
+    /// The newest beta of the next version, and the one that would come now. nil while GitHub has not said which ones there are,
+    /// and when the next version is a beta that someone typed.
+    func betas(_ id: Repo.ID) -> (last: Version?, next: Version)? {
+        guard let version = next(id)?.version, version.extra == nil, let known = facts(id, version) else { return nil }
+        let last = known.facts.betas.max()
+        return (last.map(version.beta), version.beta((last ?? 0) + 1))
+    }
+
+    func betaChecks(_ id: Repo.ID) -> [ReleaseCheck]? {
+        guard let repo = repos[id], let product = dock.products[id], let version = next(id)?.version, let beta = betas(id)?.next, var facts = facts(id, version)?.facts else { return nil }
+        // That was about the version itself. The beta's number is one that nobody used.
+        facts.isTagTaken = false
+        return ReleaseChecks.make(repo: repo, product: product, version: beta, last: dock.latest[id]?.version, notes: notes(id), facts: facts, now: now)
     }
 
     /// The plan that is on its way, or just arrived.
@@ -299,14 +319,15 @@ extension DeckStore {
 
     // MARK: Shipping
 
-    func startShip(_ repo: Repo) {
-        guard let next = next(repo.id), let product = dock.products[repo.id], let head = dock.waiting[repo.id]?.head, dock.plans[repo.id].map({ $0.finishedAt != nil }) ?? true else { return }
+    /// Ships the next version, or another one such as its beta.
+    func startShip(_ repo: Repo, _ version: Version? = nil) {
+        guard let version = version ?? next(repo.id)?.version, let product = dock.products[repo.id], let head = dock.waiting[repo.id]?.head, dock.plans[repo.id].map({ $0.finishedAt != nil }) ?? true else { return }
         let day = DateFormatter()
         day.locale = Locale(identifier: "en_US_POSIX")
         day.dateFormat = "yyyy-MM-dd"
         dock.runs[repo.id] = nil
         dock.announced[repo.id] = nil
-        dock.plans[repo.id] = ShipPlan(repoID: repo.id, version: next.version, notes: notes(repo.id), date: day.string(from: now), product: product, head: head, startedAt: now)
+        dock.plans[repo.id] = ShipPlan(repoID: repo.id, version: version, notes: notes(repo.id), date: day.string(from: now), product: product, head: head, startedAt: now)
         dock.save(now: true)
         showNext(repo.id)
         if isDemo { demoShip(repo) } else { drive(repo) }
@@ -385,6 +406,13 @@ extension DeckStore {
     private func finishShip(_ repo: Repo, _ client: GitHubClient) async {
         guard var plan = dock.plans[repo.id] else { return }
         try? await client.fillNotes(plan, repo)
+        if plan.isBeta {
+            endBeta(plan)
+            record([DeckEvent(kind: .shipped, date: Date(), repoID: repo.id, repoName: repo.name, pull: nil, title: "\(repo.name) \(plan.version) is ready to test", detail: "\(plan.version.finished) is still the next release.")], announce: true)
+            lookAgain(repo)
+            refresh()
+            return
+        }
         plan.finishedAt = Date()
         Motion.run(Motion.enter) {
             dock.plans[repo.id] = plan
@@ -399,6 +427,18 @@ extension DeckStore {
         lookAgain(repo)
         refresh()
         watchOutlets(repo)
+    }
+
+    /// A beta does not count as the newest version. What was merged still waits for the version itself.
+    func endBeta(_ plan: ShipPlan) {
+        let id = plan.repoID
+        Motion.run(Motion.enter) {
+            dock.plans[id] = nil
+            dock.runs[id] = nil
+            if let n = plan.version.betaNumber { dock.facts[id]?.facts.betas.append(n) }
+            if dock.drafts[id]?.version == plan.version { dock.drafts[id]?.version = plan.version.finished }
+        }
+        dock.save(now: true)
     }
 
     /// Looks often in the first half hour, so "out everywhere" comes when it is true.

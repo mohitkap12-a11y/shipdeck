@@ -27,12 +27,14 @@ extension SampleData {
                 return (o.id, OutletReading(version: has[o.kind.rawValue].flatMap { Version($0) } ?? version, note: words, checkedAt: ago(70)))
             })
         }
-        func facts(_ repo: Repo, _ tag: String, _ state: CheckState = .passed, secrets: Set<String> = [], issues: [Issue] = []) {
+        func facts(_ repo: Repo, _ tag: String, _ state: CheckState = .passed, secrets: Set<String> = [], issues: [Issue] = [], betas: [Int] = []) {
             var f = ReleaseFacts()
             f.runs = [WorkflowRun(repoID: repo.id, number: 1, workflowID: 1, name: repo.name == "kiln-cli" ? "Test on three platforms" : "Build and test", branch: "main", headSHA: "\(repo.name)-head", event: "push", state: state, startedAt: ago(900), updatedAt: ago(600), webURL: repo.webURL)]
             f.secrets = secrets
             f.variables = []
             f.issues = issues
+            f.betas = betas
+            f.mentionsBetas = true
             dock.facts[repo.id] = Dock.Facts(facts: f, head: "\(repo.name)-head", tag: tag, at: now)
         }
         func issue(_ repo: Repo, _ n: Int, _ title: String, _ labels: [RepoLabel] = []) -> Issue { Issue(repoID: repo.id, number: n, title: title, author: "avery-lane", labels: labels, createdAt: ago(90_000), updatedAt: ago(9000), webURL: repo.webURL) }
@@ -43,7 +45,7 @@ extension SampleData {
             ("Fix settings that were lost by an update", 206, "codex/"), ("Add a way to rename a device from its menu", 204, ""), ("Fix the menu bar icon on a second screen", 203, "cursor/"), ("Add a dark icon that follows your system", 201, "cursor/"),
             ("chore: bump swift-nio from 2.80 to 2.81", 208, "codex/"), ("ci: cache packages", 205, "claude/"), ("docs: explain pairing", 202, "claude/"),
         ])
-        facts(tide, "v1.4.0", secrets: Set(signing), issues: [issue(tide, 198, "Remember the window size"), issue(tide, 190, "Pair over USB"), issue(tide, 171, "Sort devices by name")])
+        facts(tide, "v1.4.0", secrets: Set(signing), issues: [issue(tide, 198, "Remember the window size"), issue(tide, 190, "Pair over USB"), issue(tide, 171, "Sort devices by name")], betas: [1])
         add(press, "v3.0.0", 500, [Outlet(.website, "https://press-kit.example/version.json")], [("Add a page for every award", 62, "claude/"), ("Pictures load twice as fast", 61, "cursor/"), ("Fix the broken link in the footer", 60, "codex/")])
         facts(press, "v3.1.0")
         add(kiln, "v0.9.2", 50, [Outlet(.homebrew, "avery-lane/tap/kiln"), Outlet(.npm, "kiln-cli")], versionFiles: ["package.json"], secrets: ["NPM_TOKEN", "TAP_TOKEN"], [
@@ -63,7 +65,8 @@ extension DeckStore {
     func demoShip(_ repo: Repo, stopsAt: Int? = nil) {
         let id = repo.id
         dock.drives[id]?.cancel()
-        let names: [(String, [String])] = [("Unit tests", ["Check out", "Build", "Test"]), ("Build and sign", ["Check out", "Build", "Sign", "Ask Apple to check it", "Pack"]), ("Publish", ["Collect the files", "Create the GitHub release", "Update the website", "Update Homebrew"])]
+        let publish = ["Collect the files", "Create the GitHub release"] + (dock.plans[id]?.isBeta == true ? [] : ["Update the website", "Update Homebrew"])
+        let names: [(String, [String])] = [("Unit tests", ["Check out", "Build", "Test"]), ("Build and sign", ["Check out", "Build", "Sign", "Ask Apple to check it", "Pack"]), ("Publish", publish)]
         let total = names.reduce(0) { $0 + $1.1.count }
         dock.drives[id] = Task {
             func wait(_ s: Double) async { try? await Task.sleep(for: .seconds(stopsAt == nil ? s : 0.01)) }
@@ -88,6 +91,7 @@ extension DeckStore {
                 await wait(1.1)
             }
             guard !Task.isCancelled, let plan = dock.plans[id] else { return }
+            if plan.isBeta { endBeta(plan); return }
             Motion.run(Motion.enter) {
                 dock.plans[id]?.finishedAt = now
                 dock.latest[id] = Latest(tag: plan.tag, date: now, head: plan.commit ?? "", hasReleaseWorkflow: true)

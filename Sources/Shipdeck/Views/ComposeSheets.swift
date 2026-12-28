@@ -16,6 +16,7 @@ struct ComposeSheet: View {
             case .policy(let repo): PolicySheet(repo: repo)
             case .setup(let repo): SetupSheet(repo: repo)
             case .ship(let repo): ShipSheet(repo: repo)
+            case .beta(let repo): ShipSheet(repo: repo, isBeta: true)
             case .version(let repo): VersionSheet(repo: repo)
             case .secret(let repo, let name): SecretSheet(repo: repo, name: name)
             case .recap(let period): RecapSheet(period: period)

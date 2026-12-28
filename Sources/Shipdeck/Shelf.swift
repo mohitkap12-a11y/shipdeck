@@ -89,7 +89,7 @@ enum PullTab: String, CaseIterable, Identifiable {
 
 /// What a sheet is writing.
 enum Compose: Identifiable {
-    case pull, issue, release, workflow, review(PullRequest), license(Repo), policy(Repo), recap(Period), setup(Repo), ship(Repo), version(Repo), secret(Repo, String)
+    case pull, issue, release, workflow, review(PullRequest), license(Repo), policy(Repo), recap(Period), setup(Repo), ship(Repo), beta(Repo), version(Repo), secret(Repo, String)
     case text(title: String, text: String, button: String, save: (String) -> Void)
     var id: String {
         switch self {
@@ -102,6 +102,7 @@ enum Compose: Identifiable {
         case .recap: "recap"
         case .setup(let repo): "setup \(repo.id)"
         case .ship(let repo): "ship \(repo.id)"
+        case .beta(let repo): "beta \(repo.id)"
         case .version(let repo): "version \(repo.id)"
         case .secret(let repo, let name): "secret \(repo.id) \(name)"
         case .review(let p): "review \(p.id)"

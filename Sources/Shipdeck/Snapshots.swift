@@ -209,7 +209,7 @@ final class Snapshots {
         store.showNext(tide.id)
         await pause(0.8)
         await take("next-\(look)", window)
-        for (name, sheet) in [("ship", Compose.ship(tide)), ("version", .version(tide)), ("setup", .setup(tide)), ("secret", .secret(kiln, "NPM_TOKEN"))] {
+        for (name, sheet) in [("ship", Compose.ship(tide)), ("beta", .beta(tide)), ("version", .version(tide)), ("setup", .setup(tide)), ("secret", .secret(kiln, "NPM_TOKEN"))] {
             store.compose = sheet
             await pause(1)
             await take("\(name)-\(look)", window)
