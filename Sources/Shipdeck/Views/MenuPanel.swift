@@ -177,6 +177,14 @@ private struct GeneralSettings: View {
             if Updates.isSupported {
                 Toggle("Look for updates once a day", isOn: Binding { updates.checksByItself } set: { updates.setChecks($0) })
                 Toggle("Download them in the background", isOn: Binding { updates.downloadsByItself } set: { updates.setDownloads($0) }).disabled(!updates.checksByItself)
+                Toggle(isOn: Binding { updates.getsBetas } set: { updates.setBetas($0) }) {
+                    Text("Get beta versions")
+                    if !updates.getsBetas, let waiting = updates.ready?.version, waiting.contains("-") {
+                        Text("Shipdeck \(waiting) is downloaded already and still installs when you quit.")
+                    } else {
+                        Text(updates.getsBetas ? "You get new features before they are fully tested. Switch this off, and you keep your version until the next full one." : "New features sooner, before they are fully tested.")
+                    }
+                }
             }
             LabeledContent("Shipdeck \(Updates.version)") {
                 if Updates.isSupported {

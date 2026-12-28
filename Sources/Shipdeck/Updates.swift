@@ -46,17 +46,20 @@ final class Updates: NSObject {
     private(set) var canCheck = false
     private(set) var checksByItself = true
     private(set) var downloadsByItself = true
+    /// Whether betas are offered too. The feed marks them, and Sparkle hides them from everyone else.
+    private(set) var getsBetas = UserDefaults.standard.bool(forKey: Updates.betasKey)
 
     @ObservationIgnored private var controller: SPUStandardUpdaterController?
     @ObservationIgnored private var watching: [AnyCancellable] = []
     @ObservationIgnored private var installNow: (() -> Void)?
 
+    nonisolated static let betasKey = "getsBetas"
     private static let lastVersionKey = "lastVersion"
     private static let checkAgainKey = "checkForUpdatesAfterRestart"
 
     func start() {
         let defaults = UserDefaults.standard
-        if let last = defaults.string(forKey: Self.lastVersionKey), ReleaseNotes.isNewer(Self.version, than: last) {
+        if let last = defaults.string(forKey: Self.lastVersionKey), ReleaseNotes.isNewer(Self.version, than: last) || ReleaseNotes.finishes(Self.version, last) {
             let news = ReleaseNotes.between(last, and: Self.version, in: Self.releases)
             if !news.isEmpty { sheet = .whatsNew(news) }
         }
@@ -102,6 +105,13 @@ final class Updates: NSObject {
     func setChecks(_ on: Bool) { controller?.updater.automaticallyChecksForUpdates = on }
     func setDownloads(_ on: Bool) { controller?.updater.automaticallyDownloadsUpdates = on }
 
+    func setBetas(_ on: Bool) {
+        getsBetas = on
+        UserDefaults.standard.set(on, forKey: Self.betasKey)
+        // Someone who wants betas wants the one that is there now, not tomorrow.
+        if on { controller?.updater.checkForUpdatesInBackground() } else { controller?.updater.resetUpdateCycle() }
+    }
+
     private static func release(_ version: String, _ notes: String?) -> Release {
         ReleaseNotes.parse("## \(version)\n\(notes ?? "")").first ?? Release(version: version, date: nil, summary: "", groups: [])
     }
@@ -109,6 +119,9 @@ final class Updates: NSObject {
 
 // Sparkle calls all of these on the main thread.
 extension Updates: SPUUpdaterDelegate, SPUStandardUserDriverDelegate {
+    /// Full versions always come. Betas only for those who asked for them.
+    nonisolated func allowedChannels(for updater: SPUUpdater) -> Set<String> { UserDefaults.standard.bool(forKey: Updates.betasKey) ? ["beta"] : [] }
+
     nonisolated func updater(_ updater: SPUUpdater, willInstallUpdateOnQuit item: SUAppcastItem, immediateInstallationBlock immediateInstallHandler: @escaping () -> Void) -> Bool {
         let version = item.displayVersionString, notes = item.itemDescription
         MainActor.assumeIsolated {

@@ -447,6 +447,11 @@ final class ReleaseNotesTests: XCTestCase {
         XCTAssertEqual(ReleaseNotes.between("1.0.0", and: "1.10.0", in: all).map(\.version), ["1.10.0", "1.9.0"])
         XCTAssertEqual(ReleaseNotes.between("1.0.0", and: "1.9.0", in: all).map(\.version), ["1.9.0"])
         XCTAssertTrue(ReleaseNotes.between("1.10.0", and: "1.10.0", in: all).isEmpty)
+        // From the last beta to the full version: there is something to celebrate. From beta to beta there is not.
+        XCTAssertEqual(ReleaseNotes.between("1.10.0-beta.2", and: "1.10.0", in: all).map(\.version), ["1.10.0"])
+        XCTAssertTrue(ReleaseNotes.finishes("1.10.0", "1.10.0-beta.2"))
+        XCTAssertFalse(ReleaseNotes.finishes("1.10.0-beta.3", "1.10.0-beta.2"))
+        XCTAssertFalse(ReleaseNotes.finishes("1.1.0", "1.10.0-beta.2"))
     }
 
     func testComparesByNumber() {

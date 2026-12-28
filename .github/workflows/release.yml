@@ -1,7 +1,7 @@
 name: Release
 
 # A tag vX.Y.Z on main builds, signs, notarizes and publishes that version (docs/release.md).
-# A tag vX.Y.Z-beta.N does the same as a pre-release on GitHub only: no website, no update feed.
+# A tag vX.Y.Z-beta.N does the same as a pre-release. The update feed offers it only to copies that want betas.
 # Run by hand from the Actions tab, it is a rehearsal: everything except publishing, for the newest version in CHANGELOG.md.
 #
 # Secrets:  DEVELOPER_ID_CERT_P12_BASE64, DEVELOPER_ID_CERT_PASSWORD,
@@ -144,8 +144,7 @@ jobs:
           scripts/changelog.py appcast "$VERSION" "$BUILD" "https://mohitkap12-a11y.github.io/shipdeck/Shipdeck-$VERSION.dmg" "$(stat -f%z "$DMG")" "$SIGNATURE" > dist/appcast.xml
           xmllint --noout dist/appcast.xml
           (cd dist && shasum -a 256 "Shipdeck-$VERSION.dmg" > SHA256SUMS)
-          # A beta is offered to nobody, so it carries no feed.
-          case "$VERSION" in *-beta.*) rm dist/appcast.xml; printf 'A beta, for testing. When the version itself is out, it updates to that.\n\n' ;; esac > "$RUNNER_TEMP/notes.md"
+          case "$VERSION" in *-beta.*) printf 'A beta, for testing. With **Get beta versions** on in Settings, General, Shipdeck updates to it and to the full version by itself.\n\n' ;; esac > "$RUNNER_TEMP/notes.md"
           { scripts/changelog.py notes "$VERSION"; printf "\n### Install\nOpen the disk image and drag Shipdeck to Applications. Needs macOS 14 or later on Apple silicon. Signed and notarized by Apple.\n\nEvery version: https://mohitkap12-a11y.github.io/shipdeck/changelog.html\n"; } >> "$RUNNER_TEMP/notes.md"
 
       - name: Create the GitHub release
@@ -172,7 +171,7 @@ jobs:
   publish:
     name: Publish on the website
     needs: build
-    if: github.event_name == 'push' && !contains(github.ref_name, '-beta.')
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:

@@ -16,6 +16,7 @@ Shipdeck now ships your products too: it drafts the release, says what is in the
 - **Go on after a failure.** When a release stops halfway, you see the error and whether anyone has it already. Continue from the same step, or take the tag back.
 - **Is it really out?** Shipdeck asks your website, update feed, Homebrew, npm, PyPI, crates.io, Docker Hub and GitHub which version people get there, and tells you once when all of them have the new one.
 - **A beta first.** Ship a Beta sends out the next version for testing. Its notes and change log wait for the real one.
+- **Beta versions, if you want them.** Switch on Get beta versions in Settings, General, and Shipdeck updates to each beta by itself. Everyone else stays on full releases.
 - **Themes.** GitHub, Liquid Glass, Bento, Aurora and Graphite, each with its own accents or a color of yours, and a slider for how much of the desktop shows through. Find them in Settings under Appearance, or right-click the sun or moon in the toolbar.
 
 ### Improved
@@ -24,6 +25,7 @@ Shipdeck now ships your products too: it drafts the release, says what is in the
 
 ### Fixed
 - Every open file shows its changes. Before, opening one could leave the others blank.
+- Shipdeck quits while What’s New is open, so it no longer holds up logging out or an update.
 - **Protect Branch** works when GitHub already has a rule with that name. Shipdeck switches it on and adds what is missing, where it used to stop with “Name must be unique”.
 
 ## 1.0.0 - 2026-12-27
