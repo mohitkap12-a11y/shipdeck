@@ -27,6 +27,7 @@ public struct ReleaseFacts: Sendable {
     public var betas: [Int] = []
     /// Whether the release workflow says anything about betas. nil when it could not be read.
     public var mentionsBetas: Bool?
+    public var main = MainRules()
     public init() {}
 }
 
@@ -53,6 +54,11 @@ public enum ReleaseChecks {
         else {
             let place = product.notesPath.map { "go to \($0) with today’s date" } ?? "go to the GitHub release"
             out.append(ReleaseCheck("notes", .ok, "The notes are written", (lines == 0 ? "They " : lines == 1 ? "1 line, " : "\(lines) lines, ") + place))
+        }
+
+        // Said before, because it can take someone else.
+        if facts.main.approvals > 0, (!isBeta && product.notesPath != nil) || !product.versionFiles.isEmpty {
+            out.append(ReleaseCheck("approval", .unsure, "Someone has to approve the notes", "\(branch) takes only approved pull requests, and GitHub does not count your own approval"))
         }
 
         if facts.isTagTaken { out.append(ReleaseCheck("version", .bad, "\(tag) is taken", "That tag is already on GitHub", fix: .version)) }
@@ -105,7 +111,15 @@ public struct ShipPlan: Codable, Hashable, Sendable {
     public var head: String
     public var startedAt: Date
 
+    /// The main branch is protected, so the notes take the way through a pull request. nil in plans from before 1.1.
+    public var viaPull: Bool?
+
     /// Set step by step.
+    public var pull: Int?
+    /// The commit in the pull request. Nothing else gets merged.
+    public var pullHead: String?
+    /// What the pull request still waits for.
+    public var waits: String?
     public var commit: String?
     public var taggedAt: Date?
     public var workflowID: Int?
@@ -194,9 +208,10 @@ extension GitHubClient {
         } catch GitHubError.notFound { return nil }
     }
 
-    /// Writes several files in one commit on top of `head`. Fails when the branch has moved on.
-    public func write(_ repo: Repo, _ files: [String: String], message: String, branch: String, on head: String) async throws -> String {
-        struct Commit: Decodable, Sendable { struct Tree: Decodable, Sendable { var sha: String }; var tree: Tree; var parents: [Named]?; var message: String? }
+    private struct Commit: Decodable, Sendable { struct Tree: Decodable, Sendable { var sha: String }; var tree: Tree; var parents: [Named]?; var message: String? }
+
+    /// Makes one commit with several files on top of `head`. No branch points to it yet.
+    func commitFiles(_ repo: Repo, _ files: [String: String], message: String, on head: String) async throws -> String {
         let base = try await get("\(repo.path)/git/commits/\(head)", as: Commit.self).value.tree.sha
         func sha(_ data: Data) throws -> String {
             guard let made = try? JSONDecoder().decode(Named.self, from: data) else { throw GitHubError.unreadable }
@@ -204,7 +219,12 @@ extension GitHubClient {
         }
         let entries = files.sorted { $0.key < $1.key }.map { JSON.object(["path": .string($0.key), "mode": .string("100644"), "type": .string("blob"), "content": .string($0.value)]) }
         let tree = try sha(await send("POST", "\(repo.path)/git/trees", body: .object(["base_tree": .string(base), "tree": .array(entries)])))
-        let commit = try sha(await send("POST", "\(repo.path)/git/commits", body: .object(["message": .string(message), "tree": .string(tree), "parents": .array([.string(head)])])))
+        return try sha(await send("POST", "\(repo.path)/git/commits", body: .object(["message": .string(message), "tree": .string(tree), "parents": .array([.string(head)])])))
+    }
+
+    /// Writes several files in one commit on top of `head`. Fails when the branch has moved on.
+    public func write(_ repo: Repo, _ files: [String: String], message: String, branch: String, on head: String) async throws -> String {
+        let commit = try await commitFiles(repo, files, message: message, on: head)
         do { try await send("PATCH", "\(repo.path)/git/refs/heads/\(Self.escape(branch))", body: .object(["sha": .string(commit), "force": .bool(false)])) } catch GitHubError.rejected(let why) where why.localizedCaseInsensitiveContains("fast forward") {
             // The app may have been closed right after its own commit. That one counts.
             let now = try await self.head(repo, branch).sha, last = try await get("\(repo.path)/git/commits/\(now)", as: Commit.self).value
@@ -217,6 +237,7 @@ extension GitHubClient {
     /// Does the next thing that is still open. The run itself is followed by whoever shows it.
     public func advance(_ plan: ShipPlan, _ repo: Repo) async throws -> ShipPlan {
         var plan = plan
+        if plan.commit == nil, let number = plan.pull { return try await followPull(plan, repo, number) }
         if plan.commit == nil {
             var files: [String: String] = [:]
             if let path = plan.notesPath {
@@ -226,7 +247,9 @@ extension GitHubClient {
             var package: String?
             if plan.product.versionFiles.contains("Cargo.toml"), let text = try await words(repo, "Cargo.toml", ref: plan.head) { package = VersionFile.field("name", in: ["package"], text) }
             for path in plan.product.versionFiles { if let text = try await words(repo, path, ref: plan.head), let new = VersionFile.set(plan.version, in: path, text, package: package) { files[path] = new } }
-            plan.commit = files.isEmpty ? plan.head : try await write(repo, files, message: plan.message, branch: repo.defaultBranch, on: plan.head)
+            if files.isEmpty { plan.commit = plan.head; return plan }
+            if try await mainRules(repo).needsPull { return try await openPull(plan, repo, files) }
+            do { plan.commit = try await write(repo, files, message: plan.message, branch: repo.defaultBranch, on: plan.head) } catch where Self.isProtection(error) { return try await openPull(plan, repo, files) }
             return plan
         }
         guard let commit = plan.commit else { return plan }
@@ -287,6 +310,7 @@ extension GitHubClient {
         var f = ReleaseFacts()
         do { f.runs = try await runs(repo, sha: head) } catch GitHubError.notFound {} catch GitHubError.forbidden {}
         f.isTagTaken = try await commit(ofTag: tag, repo) != nil
+        f.main = (try? await mainRules(repo)) ?? MainRules()
         if Version.split(tag)?.version.extra == nil { f.betas = try await betas(of: tag, repo) }
         if let flow = product.workflow {
             f.mentionsBetas = (try? await words(repo, flow.path, ref: head)).map(ReleaseWorkflow.mentionsBetas)

@@ -268,7 +268,7 @@ struct ShipSteps {
     func detail(_ step: ShipPlan.Step) -> String {
         let p = plan.product
         switch step {
-        case .notes: return ([plan.notesPath] + p.versionFiles.map(Optional.some)).compactMap { $0 }.joined(separator: ", ") + " on \(repo.defaultBranch), in one commit"
+        case .notes: return ([plan.notesPath] + p.versionFiles.map(Optional.some)).compactMap { $0 }.joined(separator: ", ") + " on \(repo.defaultBranch), " + (plan.viaPull == true || plan.pull != nil ? "through a pull request" : "in one commit")
         case .tag, .release: return "\(plan.tag) at \((plan.commit ?? (plan.writesFiles ? "" : plan.head)).prefix(7))".replacingOccurrences(of: " at $", with: " on that commit", options: .regularExpression)
         case .build: return "\(p.workflow?.file ?? "") on GitHub"
         case .publish: return plan.isBeta ? "\(p.workflow?.file ?? "") decides where a beta goes" : listed(p.outlets)
@@ -322,7 +322,7 @@ struct ShipProgress: View {
         let busy = store.isPending("continue|\(repo.id)")
         return HStack(spacing: 10) {
             StateIcon(state: plan.isStopped ? .cancelled : .failed)
-            (Text(isOut ? "Some places may already have \(plan.version)." : "Nobody has \(plan.version) yet.").fontWeight(.semibold) + Text("  \(plan.problem ?? (plan.isStopped ? "You stopped it." : "The workflow failed."))").foregroundStyle(Theme.secondary)).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+            (Text(isOut ? "Some places may already have \(plan.version)." : "Nobody has \(plan.version) yet.").fontWeight(.semibold) + Text("  \(plan.problem.map { $0.split(whereSeparator: \.isNewline).joined(separator: ". ") } ?? (plan.isStopped ? "You stopped it." : "The workflow failed."))").foregroundStyle(Theme.secondary)).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
             Spacer(minLength: 12)
             Button(busy ? "Starting…" : "Continue from “\(ShipSteps(repo: repo, plan: plan).title(step))”") { store.continueShip(repo) }.buttonStyle(DeckButton(kind: .go)).disabled(busy)
         }
@@ -350,6 +350,10 @@ struct ShipProgress: View {
                         if step == .notes, let commit = plan.commit, commit != plan.head {
                             Button { store.push(.commit(repo.id, commit)) } label: { (Text(words.detail(step) + ", ") + Text(commit.prefix(7)).foregroundStyle(Theme.accent)).caption() }.buttonStyle(.plain)
                         } else { Text(words.detail(step)).caption() }
+                        if step == .notes, plan.commit == nil, let number = plan.pull {
+                            Button { store.open(number, in: repo) } label: { (Text("#\(number)").foregroundStyle(Theme.accent) + Text("  \(plan.waits ?? "Opened")").foregroundStyle(Theme.secondary)).font(.system(size: 12)).monospacedDigit().contentShape(Rectangle()) }
+                                .buttonStyle(.plain).help("Open the pull request").padding(.top, 2)
+                        }
                         if step == (steps.contains(.publish) && state != .waiting && plan.state(of: .publish, run: run, jobs: jobs) != .waiting ? .publish : .build), let run, state != .waiting { box(run, jobs).padding(.top, 8) }
                     }
                     .padding(.bottom, 18)
@@ -402,8 +406,8 @@ struct ShipProgress: View {
             } else {
                 let busy = store.isPending("takeback|\(repo.id)")
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(plan.taggedAt == nil ? "Or drop this try and start again later." : "Or take the tag back, fix the code and ship \(plan.version) again.").foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
-                    Button(busy ? "Taking back…" : plan.taggedAt == nil ? "Drop This Try" : "Take \(plan.tag) Back…") { store.askTakeBack(repo) }.buttonStyle(DeckButton()).disabled(busy)
+                    Text(plan.taggedAt == nil ? plan.pull != nil && plan.commit == nil ? "Or drop this try. Its pull request is closed then." : "Or drop this try and start again later." : "Or take the tag back, fix the code and ship \(plan.version) again.").foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
+                    Button(busy ? "Taking back…" : plan.taggedAt == nil ? plan.pull != nil && plan.commit == nil ? "Drop This Try…" : "Drop This Try" : "Take \(plan.tag) Back…") { store.askTakeBack(repo) }.buttonStyle(DeckButton()).disabled(busy)
                 }
             }
         }
