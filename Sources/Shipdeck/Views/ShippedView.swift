@@ -345,24 +345,39 @@ struct ShareCard: View {
     let who: String
     let dates: String
 
+    /// The largest picture in the icon file. The icon that macOS hands out is a small one, and blurry at this size.
+    private static let icon: Image = {
+        let file = Bundle.main.url(forResource: "AppIcon", withExtension: "icns").flatMap { NSImage(contentsOf: $0) }
+        let largest = file?.representations.max { $0.pixelsWide < $1.pixelsWide }?.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        return largest.map { Image(decorative: $0, scale: 1) } ?? Image(nsImage: NSApp.applicationIconImage)
+    }()
+
     var body: some View {
         let ink = Color(red: 0.94, green: 0.96, blue: 0.99), soft = Color(red: 0.57, green: 0.6, blue: 0.63), blue = Color(red: 0.27, green: 0.58, blue: 0.97)
         let top = CGFloat(max(report.slots.map(\.total).max() ?? 1, 1))
         VStack(alignment: .leading, spacing: 0) {
             HStack { Text(who).fontWeight(.semibold).foregroundStyle(ink); Spacer(); Text(dates).foregroundStyle(soft) }.font(.system(size: 28)).lineLimit(1)
             Spacer()
-            VStack(alignment: .leading, spacing: 2) {
-                Text("\(report.pulls.count) merged.")
-                if !report.releases.isEmpty { Text(report.releases.count == 1 ? "1 release." : "\(report.releases.count) releases.") }
-                Text(report.repoCount == 1 ? "1 repository." : "\(report.repoCount) repositories.")
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(report.pulls.count) merged.")
+                    if !report.releases.isEmpty { Text(report.releases.count == 1 ? "1 release." : "\(report.releases.count) releases.") }
+                    Text(report.repoCount == 1 ? "1 repository." : "\(report.repoCount) repositories.")
+                }
+                .font(.system(size: 76, weight: .semibold)).tracking(-1.5).foregroundStyle(ink).lineLimit(1)
+                Spacer()
+                // Large enough to read in a small preview. The icon file has an empty edge, which is not part of the layout.
+                VStack(spacing: 0) {
+                    Self.icon.resizable().interpolation(.high).frame(width: 240, height: 240).padding(-23)
+                    Text("Made with").font(.system(size: 24)).foregroundStyle(soft).padding(.top, 14)
+                    Text("Shipdeck").font(.system(size: 44, weight: .semibold)).tracking(-0.6).foregroundStyle(ink)
+                }
             }
-            .font(.system(size: 76, weight: .semibold)).tracking(-1.5).foregroundStyle(ink)
             Spacer()
             HStack(alignment: .bottom, spacing: report.slots.count > 14 ? 6 : 12) {
-                ForEach(report.slots) { s in RoundedRectangle(cornerRadius: 4).fill(s.total == 0 ? soft.opacity(0.35) : blue).frame(height: max(100 * CGFloat(s.total) / top, 5)).frame(maxWidth: .infinity) }
+                ForEach(report.slots) { s in RoundedRectangle(cornerRadius: 4).fill(s.total == 0 ? soft.opacity(0.35) : blue).frame(height: max(110 * CGFloat(s.total) / top, 5)).frame(maxWidth: .infinity) }
             }
-            .frame(height: 100, alignment: .bottom)
-            Text("Made with Shipdeck").font(.system(size: 22)).foregroundStyle(soft).padding(.top, 22)
+            .frame(height: 110, alignment: .bottom)
         }
         .padding(64).frame(width: 1200, height: 630).background(Color(red: 0.05, green: 0.07, blue: 0.09))
     }

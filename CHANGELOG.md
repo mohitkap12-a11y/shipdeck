@@ -19,6 +19,7 @@ Shipdeck now ships your products too: it drafts the release, says what is in the
 - **Themes.** GitHub, Liquid Glass, Bento, Aurora and Graphite, each with its own accents or a color of yours, and a slider for how much of the desktop shows through. Find them in Settings under Appearance, or right-click the sun or moon in the toolbar.
 
 ### Improved
+- **A share picture that shows its maker.** Shipdeck’s icon and name are large enough to read in a post.
 - **Expand All and Fold All.** Two buttons above the changed files, and folded files now sit together without gaps.
 
 ### Fixed
