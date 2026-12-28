@@ -70,6 +70,7 @@ final class ProtectionTests: XCTestCase {
 
     func testInsightNamesTheSleepingRule() async throws {
         let hub = FakeGitHub()
+        hub.on("GET", "/repos/me/demo", .init())
         hub.on("GET", "/repos/me/demo/branches/main", .init(body: #"{"protected":false}"#))
         hub.on("GET", "/repos/me/demo/rules/branches/main", .init(body: "[]"))
         hub.on("GET", "/repos/me/demo/rulesets", .init(body: #"[{"id":9,"name":"Protect main","target":"branch","enforcement":"disabled"}]"#))
@@ -86,6 +87,7 @@ final class ProtectionTests: XCTestCase {
     /// A private repository on a free plan: the rule is complete and on, and GitHub still ignores it.
     func testCompleteRuleThatIsIgnoredMeansAPaidPlan() async throws {
         let hub = FakeGitHub(), whole = String(decoding: try JSONEncoder().encode(GitHubClient.protectionRuleset(for: "main")), as: UTF8.self)
+        hub.on("GET", "/repos/me/demo", .init())
         hub.on("GET", "/repos/me/demo/branches/main", .init(body: #"{"protected":false}"#))
         hub.on("GET", "/repos/me/demo/rules/branches/main", .init(body: "[]"))
         hub.on("GET", "/repos/me/demo/rulesets", .init(body: #"[{"id":9,"name":"Protect main","target":"branch","enforcement":"active"}]"#))
