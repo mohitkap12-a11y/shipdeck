@@ -312,14 +312,30 @@ public enum GitHubDate {
 }
 
 /// A JSON value for request bodies.
-public enum JSON: Encodable, Equatable, Sendable {
-    case string(String), int(Int), bool(Bool), array([JSON]), object([String: JSON]), null
+public enum JSON: Codable, Equatable, Sendable {
+    case string(String), int(Int), double(Double), bool(Bool), array([JSON]), object([String: JSON]), null
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.singleValueContainer()
+        if c.decodeNil() { self = .null }
+        else if let v = try? c.decode(Bool.self) { self = .bool(v) }
+        else if let v = try? c.decode(Int.self) { self = .int(v) }
+        else if let v = try? c.decode(Double.self) { self = .double(v) }
+        else if let v = try? c.decode(String.self) { self = .string(v) }
+        else if let v = try? c.decode([JSON].self) { self = .array(v) }
+        else { self = .object(try c.decode([String: JSON].self)) }
+    }
+
+    subscript(key: String) -> JSON? { if case .object(let fields) = self { fields[key] } else { nil } }
+    var list: [JSON] { if case .array(let items) = self { items } else { [] } }
+    var text: String? { if case .string(let v) = self { v } else { nil } }
 
     public func encode(to encoder: Encoder) throws {
         var c = encoder.singleValueContainer()
         switch self {
         case .string(let v): try c.encode(v)
         case .int(let v): try c.encode(v)
+        case .double(let v): try c.encode(v)
         case .bool(let v): try c.encode(v)
         case .array(let v): try c.encode(v)
         case .object(let v): try c.encode(v)
