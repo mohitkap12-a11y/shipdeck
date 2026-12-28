@@ -75,7 +75,7 @@ final class ProtectionTests: XCTestCase {
         hub.on("GET", "/repos/me/demo/rulesets", .init(body: #"[{"id":9,"name":"Protect main","target":"branch","enforcement":"disabled"}]"#))
         hub.on("GET", "/repos/me/demo/rulesets/9", .init(body: asleep))
         let facts = try await GitHubClient(token: "t", transport: hub).facts(repo())
-        XCTAssertEqual(facts.idleRule, .init(name: "Protect main", isOff: true, others: ["required signatures"]))
+        XCTAssertEqual(facts.idleRule, .init(name: "Protect main", isOff: true, others: ["1 approval before merging", "required signatures"]))
         let found = try XCTUnwrap(InsightRules.branch(repo(), facts))
         XCTAssertEqual(found.fix, .protectBranch)
         XCTAssertEqual(found.changes.first?.from, "Switched off")

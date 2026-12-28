@@ -83,7 +83,11 @@ extension GitHubClient {
                         f.rulesNeedPaidPlan = true
                     } else {
                         let ours = Self.types(wanted)
-                        f.idleRule = .init(name: old.name, isOff: old.enforcement != "active", others: Self.types(full).filter { !ours.contains($0) }.map { $0.replacingOccurrences(of: "_", with: " ") })
+                        var others = Self.types(full).filter { !ours.contains($0) }.map { $0.replacingOccurrences(of: "_", with: " ") }
+                        // Someone alone in a repository could not merge any more, so this has to be said before.
+                        let pull = full["rules"]?.list.first { $0["type"]?.text == "pull_request" }
+                        if case .int(let n)? = pull?["parameters"]?["required_approving_review_count"], n > 0 { others.insert(n == 1 ? "1 approval before merging" : "\(n) approvals before merging", at: 0) }
+                        f.idleRule = .init(name: old.name, isOff: old.enforcement != "active", others: others)
                     }
                 }
             }
