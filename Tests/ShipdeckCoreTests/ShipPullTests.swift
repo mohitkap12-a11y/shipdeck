@@ -160,5 +160,11 @@ final class ShipPullTests: XCTestCase {
         try await GitHubClient(token: "t", transport: hub).dropPull(plan, repo())
         XCTAssertEqual(try body(hub, "PATCH", "/pulls/5")["state"], .string("closed"))
         XCTAssertTrue(hub.requests.contains { $0.httpMethod == "DELETE" })
+
+        // Merged meanwhile, and the branch is gone: there is nothing left to tidy, so the try can still be dropped.
+        let gone = FakeGitHub()
+        gone.on("PATCH", "\(base)/pulls/5", .init(status: 422, body: #"{"message":"Validation Failed"}"#))
+        gone.on("DELETE", "\(base)/git/refs/heads/ship/v1.3.0", .init(status: 422, body: #"{"message":"Reference does not exist"}"#))
+        try await GitHubClient(token: "t", transport: gone).dropPull(plan, repo())
     }
 }

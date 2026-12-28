@@ -42,6 +42,8 @@ The Sparkle pair can't change once 1.0.0 is out: installed copies accept only up
 
 1. In `CHANGELOG.md`, put the date in the version's heading: `## 1.1.0 - 2027-01-20`.
 2. Optional: Actions, Release, Run workflow. A rehearsal does everything except publishing.
+   `main` is protected, so the change log goes there through a pull request. Shipping from inside Shipdeck does this
+   and the tag for you: it opens the pull request, merges it when the rules allow it, and tags the merged commit.
 3. Tag the commit on `main`:
 
    ```bash

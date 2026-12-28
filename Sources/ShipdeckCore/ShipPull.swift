@@ -126,7 +126,8 @@ extension GitHubClient {
     /// Closes the pull request of a release that is not going out, and deletes its branch.
     public func dropPull(_ plan: ShipPlan, _ repo: Repo) async throws {
         guard let number = plan.pull, plan.commit == nil else { return }
-        try await send("PATCH", "\(repo.path)/pulls/\(number)", body: .object(["state": .string("closed")]))
+        // One that is merged or gone already must not keep the try alive.
+        do { try await send("PATCH", "\(repo.path)/pulls/\(number)", body: .object(["state": .string("closed")])) } catch GitHubError.notFound {} catch GitHubError.rejected {}
         do { try await deleteBranch(repo, plan.pullBranch) } catch GitHubError.notFound {} catch GitHubError.rejected {}
     }
 }
