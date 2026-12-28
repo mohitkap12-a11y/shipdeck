@@ -57,10 +57,7 @@ jobs:
     name: Mac app
     needs: core
     if: "!contains(github.event.head_commit.message, '[core only]')"
-    # Repository variable MAC_RUNNER=self-hosted sends this job to the Mac mini (label `macpeek-mac`), which costs no quota.
-    # Unset, it runs on GitHub's macos-15. If the Mac mini is offline the job waits: delete the variable and re-run.
-    # By hand it always runs on macos-15: the update test quits Shipdeck and deletes its settings.
-    runs-on: ${{ vars.MAC_RUNNER == 'self-hosted' && github.event_name != 'workflow_dispatch' && fromJSON('["self-hosted","macOS","ARM64","macpeek-mac"]') || 'macos-15' }}
+    runs-on: macos-15
     timeout-minutes: 30
     permissions:
       contents: write # only to replace the `builds` branch

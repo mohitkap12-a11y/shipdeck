@@ -30,7 +30,7 @@ The code needs an OAuth App with **Device Flow** turned on. Its client ID is in 
 
 ## What happens on a push to `main`
 
-- App files changed: `ci.yml` runs the tests, builds the app and puts it on the `builds` branch. That branch only ever holds the newest build. With the repository variable `MAC_RUNNER=self-hosted`, the app is built on the Mac mini (a runner of this repository with the label `macpeek-mac`) instead of GitHub's `macos-15`.
+- App files changed: `ci.yml` runs the tests, builds the app and puts it on the `builds` branch. That branch only ever holds the newest build.
 - `site` or `CHANGELOG.md` changed: `pages.yml` deploys the website, with the newest release on it.
 
 A tag `vX.Y.Z` releases that version: see [docs/release.md](docs/release.md). What people read about it comes from [CHANGELOG.md](CHANGELOG.md).

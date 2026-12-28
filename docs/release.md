@@ -54,7 +54,7 @@ update in the app follow from that.
 
 ## How updates reach people
 
-The repository is private, so its releases can't be downloaded by others. The Website workflow copies the newest
+People get Shipdeck and its updates from the website, not from this repository. The Website workflow copies the newest
 release's disk image and `appcast.xml` to GitHub Pages. Shipdeck reads `https://mohitkap12-a11y.github.io/shipdeck/appcast.xml`
 once a day. **That address is built into every copy**, so renaming the repository or the account, or switching Pages off,
 would cut people off from updates. A custom domain is safe: GitHub redirects the old address.
