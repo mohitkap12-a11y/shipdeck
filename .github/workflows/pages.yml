@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+      url: ${{ steps.deploy.outputs.page_url || steps.again.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
       - name: Add the newest release
@@ -68,12 +68,26 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
+          # Uploads of an earlier attempt stay with the run, and two with one name stop the deployment.
+          name: github-pages-${{ github.run_attempt }}
+      # GitHub sometimes needs a moment before it lists the upload. A second try after a pause finds it.
       - id: deploy
         uses: actions/deploy-pages@v5
+        continue-on-error: true
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
+      - if: steps.deploy.outcome == 'failure'
+        run: sleep 30
+      - id: again
+        name: Deploy again
+        if: steps.deploy.outcome == 'failure'
+        uses: actions/deploy-pages@v5
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
       # Downloads what a visitor would get and compares it with the release.
       - name: Check the download
         env:
-          SITE: ${{ steps.deploy.outputs.page_url }}
+          SITE: ${{ steps.deploy.outputs.page_url || steps.again.outputs.page_url }}
         run: |
           set -euo pipefail
           [ -f _site/Shipdeck.dmg ] || exit 0

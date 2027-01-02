@@ -54,6 +54,9 @@ The workflow tests, builds, signs, notarizes, lets an older copy update itself t
 release and puts the disk image and the update feed on the website. The download button, the version history page and the
 update in the app follow from that.
 
+The last job starts the Website workflow and waits until people can get the version there. If the website fails, that job
+fails with its error, and the version is only on GitHub until then. Re-run the failed job: it starts the website again.
+
 ## A beta first
 
 To test the next version before everyone gets it, press **Ship a Beta…** on the Next release page in Shipdeck, or tag it:

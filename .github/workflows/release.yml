@@ -182,15 +182,36 @@ jobs:
       VERSION: ${{ needs.build.outputs.version }}
       SITE: https://mohitkap12-a11y.github.io/shipdeck
     steps:
-      - run: gh workflow run pages.yml --ref main
-      - name: Wait until people can get it
+      - id: website
+        name: Start the website workflow
         run: |
+          echo "before=$(gh run list --workflow pages.yml --event workflow_dispatch --limit 1 --json databaseId --jq '.[0].databaseId // 0')" >> "$GITHUB_OUTPUT"
+          gh workflow run pages.yml --ref main
+      # The website is a run of its own. Without this step the release would be green while nobody can get it.
+      - name: Wait until people can get it
+        env:
+          BEFORE: ${{ steps.website.outputs.before }}
+        run: |
+          RUN=""
           for _ in $(seq 60); do
             if curl -fsS "$SITE/appcast.xml?$RANDOM" 2>/dev/null | grep -q "<sparkle:shortVersionString>$VERSION<" && curl -fsSI "$SITE/Shipdeck-$VERSION.dmg" >/dev/null 2>&1; then
               echo "Shipdeck $VERSION is out: $SITE"
               exit 0
             fi
+            # No use in waiting for a run that has failed. A cancelled one made room for a newer one, which brings this version too.
+            if [ -z "$RUN" ]; then
+              RUN="$(gh run list --workflow pages.yml --event workflow_dispatch --limit 20 --json databaseId --jq "[.[].databaseId | select(. > $BEFORE)] | min // empty" || true)"
+              [ -z "$RUN" ] || echo "Waiting for https://github.com/$GH_REPO/actions/runs/$RUN"
+            fi
+            if [ -n "$RUN" ]; then
+              case "$(gh run view "$RUN" --json status,conclusion --jq '"\(.status) \(.conclusion)"' || true)" in
+                "completed failure" | "completed timed_out" | "completed startup_failure")
+                  WHY="$(gh run view "$RUN" --log-failed 2>/dev/null | grep -o '##\[error\].*' | cut -c10- | awk '!seen[$0]++' | head -3 | tr '\n' ' ' || true)"
+                  echo "::error title=The website was not updated::${WHY:-The Website workflow failed.} $VERSION is on GitHub, but the website does not offer it yet. Re-run the failed job here to start the website again. The failed run: https://github.com/$GH_REPO/actions/runs/$RUN"
+                  exit 1 ;;
+              esac
+            fi
             sleep 15
           done
-          echo "::error::The release exists, but the website does not offer it yet. Look at the Website workflow and run it again."
+          echo "::error title=The website was not updated::$VERSION is on GitHub, but the website still does not offer it after 15 minutes. Look at the Website workflow, then re-run the failed job here to start it again."
           exit 1
